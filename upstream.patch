@@ -1,0 +1,456 @@
+diff --git a/deepinfer/model_executor/layers/linear.py b/deepinfer/model_executor/layers/linear.py
+index 1a2ae32..30fe4d7 100644
+--- a/deepinfer/model_executor/layers/linear.py
++++ b/deepinfer/model_executor/layers/linear.py
+@@ -106,23 +106,33 @@ class ReplicatedLinear(torch.nn.Module):
+         m = output.shape[:-1].numel()
+         return output.as_strided((m, self.output_size), (output.stride(-2), 1))
+ 
++    def _choose_output(self, shape, dtype, device, out_acc, out):
++        if out is not None and out_acc is not None:
++            raise ValueError("out and out_acc are mutually exclusive")
++        dst = out if out is not None else out_acc
++        if dst is None:
++            return self._allocate_output(shape, dtype, device)
++        if dst.shape != shape or dst.dtype != dtype or dst.device != device:
++            raise ValueError("GEMM output shape/dtype/device mismatch")
++        if out is not None and (not dst.is_contiguous() or dst.data_ptr() % _OUTPUT_ALIGNMENT_BYTES
++                                or dst.stride(-2) * dst.element_size() % _OUTPUT_ALIGNMENT_BYTES):
++            raise ValueError("External GEMM output requires a contiguous, aligned buffer")
++        return dst
++
+     def apply_weight_bf16(
+         self,
+         x: torch.Tensor,
+         bias: torch.Tensor | None = None,
+         out_acc: torch.Tensor | None = None,
++        *,
++        out: torch.Tensor | None = None,
+     ) -> torch.Tensor:
+         weight = self.weight
+         m_shape = x.shape[:-1]
+         m = m_shape.numel()
+         n, k = weight.shape
+-        if out_acc is None:
+-            out = self._allocate_output((*m_shape, n), torch.float if self.use_fp32_output else x.dtype, x.device)
+-        else:
+-            out = out_acc
+-            assert out.shape == (*m_shape, n)
+-            assert out.dtype == (torch.float if self.use_fp32_output else x.dtype)
+-            assert out.device == x.device
++        out = self._choose_output((*m_shape, n), torch.float if self.use_fp32_output else x.dtype, x.device, out_acc, out)
++        if out_acc is not None:
+             out_acc = self._flatten_output(out_acc)
+         assert self._has_aligned_output_stride(out), f"unaligned output: {out.shape=}, {out.stride()=}, {out.dtype=}"
+         c = bias.view(1, n).to(out.dtype) if bias is not None and out_acc is None else out_acc
+@@ -136,6 +146,8 @@ class ReplicatedLinear(torch.nn.Module):
+         x: torch.Tensor | tuple[torch.Tensor, torch.Tensor],
+         bias: torch.Tensor | None = None,
+         out_acc: torch.Tensor | None = None,
++        *,
++        out: torch.Tensor | None = None,
+     ) -> torch.Tensor:
+         assert bias is None
+ 
+@@ -146,14 +158,7 @@ class ReplicatedLinear(torch.nn.Module):
+         # FP8 GEMM.
+         weight = (self.weight, self.weight.sf)
+         out_shape = x[0].shape[:-1] + (self.weight.shape[0],)
+-        if out_acc is None:
+-            out = self._allocate_output(out_shape, torch.bfloat16, x[0].device)
+-        else:
+-            out = out_acc
+-            assert out.shape == out_shape
+-            assert out.dtype == torch.bfloat16
+-            assert out.device == x[0].device
+-
++        out = self._choose_output(out_shape, torch.bfloat16, x[0].device, out_acc, out)
+         assert self._has_aligned_output_stride(out), f"unaligned output: {out.shape=}, {out.stride()=}, {out.dtype=}"
+         assert x[1].dtype == weight[1].dtype == PLATFORM.fp8_sf_type, f"{x[1].dtype=}, {weight[1].dtype=}"
+         deep_gemm.fp8_fp4_gemm_nt(x, weight, out, out_acc, recipe=(1, 1, get_fp8_casting_granularity()))
+@@ -164,16 +169,20 @@ class ReplicatedLinear(torch.nn.Module):
+         x: torch.Tensor | tuple[torch.Tensor, torch.Tensor],
+         bias: torch.Tensor | None,
+         out_acc: torch.Tensor | None,
++        *,
++        out: torch.Tensor | None = None,
+     ) -> torch.Tensor:
+         if self.weight.dtype == torch.bfloat16:
+-            return self.apply_weight_bf16(x, bias, out_acc)
++            return self.apply_weight_bf16(x, bias, out_acc, out=out)
+         if self.weight.element_size() == 1:
+-            return self.apply_weight_fp8(x, bias, out_acc)
++            return self.apply_weight_fp8(x, bias, out_acc, out=out)
+         raise TypeError(f"unsupported weight dtype: {self.weight.dtype}")
+ 
+     def forward(
+         self,
+         x: torch.Tensor | tuple[torch.Tensor, torch.Tensor],
+         out_acc: torch.Tensor | None = None,
++        *,
++        out: torch.Tensor | None = None,
+     ) -> torch.Tensor:
+-        return self.apply_weight(x, self.bias, out_acc)
++        return self.apply_weight(x, self.bias, out_acc, out=out)
+diff --git a/deepinfer/model_executor/models/decoder_layer.py b/deepinfer/model_executor/models/decoder_layer.py
+index f02a5f9..1d72d28 100644
+--- a/deepinfer/model_executor/models/decoder_layer.py
++++ b/deepinfer/model_executor/models/decoder_layer.py
+@@ -1,4 +1,5 @@
+ from collections.abc import Callable
++from contextlib import nullcontext
+ 
+ import torch
+ from torch import nn
+@@ -28,6 +29,8 @@ from deepinfer.model_executor.models.v4_modules.yoco import (
+     yoco_enabled,
+     yoco_shared_hidden_required,
+ )
++from deepinfer.model_executor.parallel_utils import attention_scratch
++from deepinfer.model_executor.parallel_utils.userbuffer import userbuffer
+ from deepinfer.model_executor.utils import Movable
+ from deepinfer.timer import cuda_graph_timer, cuda_timer
+ from deepinfer.worker.cache_engine import KVCache
+@@ -152,13 +155,18 @@ class DeepseekDecoderLayer(HCLayerMixin):
+                 cross_layer_runtime.shared_hidden = hidden_states_bf16
+             hidden_states, hidden_states_bf16 = Movable(hidden_states), Movable(hidden_states_bf16)
+             attn_kwargs = {"cross_layer_runtime": cross_layer_runtime} if isinstance(self.self_attn, V4Attention) else {}
+-            hidden_states = self.self_attn(
+-                hidden_states=hidden_states,
+-                kv_cache=kv_cache,
+-                input_metadata=input_metadata,
+-                hidden_states_bf16=hidden_states_bf16,
+-                **attn_kwargs,
+-            )
++            use_scratch = attention_scratch.MODE != "off" and input_metadata.is_prompt and isinstance(self.self_attn, V4Attention)
++            with userbuffer.prefill_scratch() if use_scratch else nullcontext(None) as scratch:
++                if scratch is not None:
++                    attn_kwargs["scratch"] = scratch
++                hidden_states = self.self_attn(
++                    hidden_states=hidden_states,
++                    kv_cache=kv_cache,
++                    input_metadata=input_metadata,
++                    hidden_states_bf16=hidden_states_bf16,
++                    **attn_kwargs,
++                )
++            # FFN norm can write directly to the MegaMoE input and scale views.
+             hidden_states, hidden_states_bf16, residual = self.ffn_norm_forward(hidden_states, residual)
+ 
+         mlp_timer_scale = self.num_prefill_mlp_layers if input_metadata.is_prompt else self.num_mlp_layers
+diff --git a/deepinfer/model_executor/models/v4_modules/attn.py b/deepinfer/model_executor/models/v4_modules/attn.py
+index c673317..0c3a778 100644
+--- a/deepinfer/model_executor/models/v4_modules/attn.py
++++ b/deepinfer/model_executor/models/v4_modules/attn.py
+@@ -54,6 +54,7 @@ from deepinfer.model_executor.models.v4_modules.v41f_projections import (
+     v41f_wv_o_proj,
+ )
+ from deepinfer.model_executor.models.v4_modules.yoco import is_yoco_consumer_layer
++from deepinfer.model_executor.parallel_utils.attention_scratch import Scratch
+ from deepinfer.model_executor.parallel_utils.parallel_state import PG
+ from deepinfer.model_executor.parallel_utils.userbuffer import userbuffer
+ from deepinfer.model_executor.utils import Movable
+@@ -418,11 +419,13 @@ class V4Attention(V4AttentionBase):
+         self,
+         hidden_states: torch.Tensor | tuple[torch.Tensor, torch.Tensor],
+         shared_hidden_bf16: torch.Tensor | None,
++        *,
++        qa_out: torch.Tensor | None = None,
+     ) -> tuple[torch.Tensor, torch.Tensor | None]:
+         """Produce q, [kv_swa].
+         With yoco_swa_share_hidden the kv_swa is produced from shared_hidden_bf16
+         """
+-        q_a_kv_swa = self.q_a_kv_swa_proj(hidden_states)
++        q_a_kv_swa = self.q_a_kv_swa_proj(hidden_states, out=qa_out)
+         if self.yoco_swa_share_hidden:
+             assert shared_hidden_bf16 is not None, f"layer {self.layer_idx}: yoco_swa_share_hidden requires shared_hidden_bf16"
+             return q_a_kv_swa, self.kv_swa_proj(shared_hidden_bf16)
+@@ -488,8 +491,10 @@ class V4Attention(V4AttentionBase):
+         self,
+         q_a: torch.Tensor,
+         positions: torch.Tensor,
++        *,
++        qb_out: torch.Tensor | None = None,
+     ) -> tuple[torch.Tensor, torch.Tensor | None]:
+-        q_b = self.q_b_proj(self.q_a_norm(q_a))
++        q_b = self.q_b_proj(self.q_a_norm(q_a), out=qb_out)
+         index_q_b = None
+         if self.has_local_index:
+             q_b, index_q_b = q_b.split([self.num_heads * self.qk_head_dim, self.index_n_head * self.index_head_dim], dim=-1)
+@@ -787,6 +792,8 @@ class V4Attention(V4AttentionBase):
+         main_kv_offset: int,
+         device: torch.device,
+         cross_layer_runtime: CrossLayerRuntime,
++        *,
++        scratch: Scratch | None = None,
+     ) -> torch.Tensor:
+         """Allocate or reuse the gathered prefill-KV buffer.
+ 
+@@ -796,6 +803,10 @@ class V4Attention(V4AttentionBase):
+         """
+         shape = (total_kv, 1, self.qk_head_dim)
+         if not self.use_shared_kv:
++            if scratch is not None:
++                local_kv = scratch.take("layer_kv", shape, device)
++                if local_kv is not None:
++                    return local_kv
+             return torch.empty(shape, dtype=torch.bfloat16, device=device)
+ 
+         if self.is_kv_source:
+@@ -817,6 +828,8 @@ class V4Attention(V4AttentionBase):
+         input_metadata: InputMetadataV4,
+         hidden_states_bf16: Movable[torch.Tensor],  # bf16
+         cross_layer_runtime: CrossLayerRuntime,  # values held across layers (shared_hidden / pre_rope_kv / topk)
++        *,
++        scratch: Scratch | None = None,
+     ) -> torch.Tensor:
+         hidden_states, hidden_states_bf16 = hidden_states.move(), hidden_states_bf16.move()
+         # shared_hidden is a bf16 tensor held across layers for the long term (not a Movable); it is written
+@@ -864,9 +877,18 @@ class V4Attention(V4AttentionBase):
+                 )
+                 del hidden_states, hidden_states_bf16, shared_hidden_bf16
+             else:
++                # Reserve Q_B first. All three views are disjoint until attention returns.
++                qb_out = qa_out = None
++                if scratch is not None and input_metadata.is_prompt:
++                    x = hidden_states[0] if isinstance(hidden_states, tuple) else hidden_states
++                    if x.ndim == 2:
++                        qb_out = scratch.take("qb", (x.shape[0], self.q_b_proj.output_size), x.device)
++                        qa_out = scratch.take("qa_swa", (x.shape[0], self.q_a_kv_swa_proj.output_size), x.device)
++                    del x
+                 q_a, kv_swa = self._project_q_and_swa(
+                     hidden_states,
+                     shared_hidden_bf16,
++                    qa_out=qa_out,
+                 )
+                 del hidden_states, hidden_states_bf16, shared_hidden_bf16
+                 swa_out = None
+@@ -882,7 +904,7 @@ class V4Attention(V4AttentionBase):
+                     total_k_compressed = input_metadata.total_k_compressed[self.ratio_key] if self.has_packed_kv else 0
+                     total_kv = total_k_swa_cached + total_k_swa_cur + total_k_compressed
+                     main_kv_offset = total_k_swa_cached + total_k_swa_cur
+-                    kv = self._prepare_prefill_kv(total_kv, main_kv_offset, q_a.device, cross_layer_runtime)
++                    kv = self._prepare_prefill_kv(total_kv, main_kv_offset, q_a.device, cross_layer_runtime, scratch=scratch)
+                     if self.use_swa:
+                         kv_swa_cur = kv[total_k_swa_cached:main_kv_offset]
+                         if not use_cp:
+@@ -901,7 +923,7 @@ class V4Attention(V4AttentionBase):
+                     swa_copy_done = userbuffer.cp.copy_all_gather_result(wait_kv_swa, kv_swa_cur)
+                     kv_swa = kv_swa_cur
+ 
+-                q_b, index_q_b = self._project_q_b(q_a, input_metadata.positions)
++                q_b, index_q_b = self._project_q_b(q_a, input_metadata.positions, qb_out=qb_out)
+                 if kv_stream is not None:
+                     current_stream.wait_stream(kv_stream)
+                 del q_a, kv_swa_input
+diff --git a/deepinfer/model_executor/parallel_utils/attention_scratch.py b/deepinfer/model_executor/parallel_utils/attention_scratch.py
+new file mode 100644
+index 0000000..feab302
+--- /dev/null
++++ b/deepinfer/model_executor/parallel_utils/attention_scratch.py
+@@ -0,0 +1,181 @@
++"""Optional V4.1 Flash prefill scratch on Ascend. Eager, CP1, single-flight only.
++
++The owner is DeepInfer's first (base) SymmBuffer. A narrower view can alias it.
++Never hand a tensor from this arena to a cross-layer cache, a persistent tensor
++or a stream that can outlive self_attn. Do not resize or clear the allocation.
++"""
++from __future__ import annotations
++
++import hashlib
++import logging
++import os
++from contextlib import contextmanager
++from functools import lru_cache
++from pathlib import Path
++
++import torch
++import torch.distributed as dist
++
++LOG = logging.getLogger(__name__)
++MODE = os.getenv("DEEPINFER_ATTN_SCRATCH", "off")
++if MODE not in {"off", "qb", "public", "local", "max"}:
++    raise ValueError("DEEPINFER_ATTN_SCRATCH must be off/qb/public/local/max")
++
++# Generated by layout_probe.cpp against fd5d22d85e17d6b47bab5587a53cde4a7c3c7cf7.
++# (EP, physical experts, registered capacity) -> byte counts/offsets:
++# total, x, l1, shared_l2, expert_token_topk_idx, expert_src_m_end.
++_LAYOUTS = {
++    (8, 384, 8192): (1138753536, 263413248, 307256832, 1117609472, 187915776, 36914176),
++    (8, 384, 16384): (2021654528, 493116928, 580804096, 1981505024, 342121984, 40125440),
++    (8, 384, 32768): (3789553664, 952524288, 1127898624, 3709296128, 650534400, 46547968),
++    (8, 392, 8192): (1142947840, 268133888, 311977472, 1122332160, 191063552, 36916224),
++    (8, 392, 16384): (2032140288, 502556160, 590243328, 1990946304, 348415488, 40127488),
++    (8, 392, 32768): (3808428032, 971400704, 1146775040, 3728174592, 663119360, 46550016),
++    (8, 400, 8192): (1147142144, 272854528, 316698112, 1127054848, 194211328, 36918272),
++    (8, 400, 16384): (2040528896, 511995392, 599682560, 2000387584, 354708992, 40129536),
++    (8, 400, 32768): (3827302400, 990277120, 1165651456, 3747053056, 675704320, 46552064),
++    (8, 416, 8192): (1157627904, 282296320, 326139904, 1136500736, 200507392, 36922368),
++    (8, 416, 16384): (2059403264, 530874368, 618561536, 2019270656, 367296512, 40133632),
++    (8, 416, 32768): (3865051136, 1028030464, 1203404800, 3784810496, 700874752, 46556160),
++    (16, 384, 8192): (1145044992, 266506752, 310350336, 1123799552, 191009280, 40010752),
++    (16, 384, 16384): (2034237440, 499356160, 587043328, 1993986560, 348361216, 46367744),
++    (16, 384, 32768): (3814719488, 965054976, 1140429312, 3734360576, 663065088, 59081728),
++    (16, 400, 8192): (1153433600, 275945984, 319789568, 1133240832, 197302784, 40012800),
++    (16, 400, 16384): (2053111808, 518232576, 605919744, 2012865024, 360946176, 46369792),
++    (16, 400, 32768): (3852468224, 1002805760, 1178180096, 3772113408, 688232960, 59083776),
++    (16, 416, 8192): (1163919360, 285385216, 329228800, 1142682112, 203596288, 40014848),
++    (16, 416, 16384): (2071986176, 537108992, 624796160, 2031743488, 373531136, 46371840),
++    (16, 416, 32768): (3890216960, 1040556544, 1215930880, 3809866240, 713400832, 59085824),
++}
++
++_FILES = {
++    "include/deep_gemm/layout/mega_moe.hpp": "e82d3d71272ca7b86fc076c4c85ff5e1416342cd92a743a80cd887f3c04e44f3",
++    "include/deep_gemm/comm/mega_moe.hpp": "74fcf808ad70079a58c309a30db7fd2c03873b88a320f2a39b19622d95ec43c5",
++    "include/deep_gemm/mega_moe.hpp": "839a5c5cc3a9947e7ab6eadcb53723dbb310218e1eb4efd1eb9d1f63b29c5429",
++    "include/deep_gemm/common.hpp": "efc62f950f8377ac08b204041dd45d30ce16263b4f771013adcc23a0a09a1b98",
++    "mega/inference.py": "39b6d38e40a37f5e59c99d8f1b1690c115d5ecd591c7a5735208656a8cc85f27",
++}
++
++
++@lru_cache(maxsize=1)
++def _compatible():
++    import deep_gemm
++    try:
++        root = Path(deep_gemm.__file__).resolve().parent
++        return all(hashlib.sha256((root / f).read_bytes()).hexdigest() == digest
++                   for f, digest in _FILES.items())
++    except (OSError, TypeError):
++        return False
++
++
++@lru_cache(maxsize=32)
++def _notice(message):
++    LOG.warning("DeepInfer attention scratch: %s", message)
++
++
++def _bounds(owners, group, mode):
++    """All positions are relative to the base byte tensor, never to a nested view."""
++    if mode not in ("qb", "public", "local", "max") or not owners:
++        return None
++    base = owners[0]
++    ep = group.size()
++    row = _LAYOUTS.get((ep, base.num_experts, base.num_max_tokens_per_rank))
++    if row is None or (base.hidden, base.intermediate_hidden, base.num_topk, base.num_shared_experts) != (5120, 2304, 6, 1):
++        return None
++    size, x, l1, shared, local, full = row
++    raw = base.buffer
++    if raw is None or raw.dtype != torch.int8 or raw.ndim != 1 or not raw.is_contiguous() or raw.nbytes != size:
++        return None
++    ptr = raw.data_ptr()
++    if not ptr or ptr % 512:
++        return None
++    for t, expected in ((base.x, x), (base.l1_acts, l1), (base.shared_l2_acts, shared)):
++        if t is None or t.device != raw.device or t.data_ptr() - ptr != expected:
++            return None
++    for b in owners:
++        if (b.group is not group or b.handle is None or b.handle is not base.handle
++                or b.buffer is not raw or b.mma_type != "fp8xfp4" or b.activation != "swiglu"
++                or b.num_experts <= 0 or b.num_experts % ep or b.num_experts > base.num_experts
++                or b.num_topk <= 0 or b.num_topk > base.num_topk
++                or not 0 < b.num_max_tokens_per_rank <= base.num_max_tokens_per_rank):
++            return None
++        # With the pinned layout all views use the BASE progress capacity.
++        # The local uint32 route index immediately precedes x up to alignment.
++        # Subtracting its size gives an upper bound for the remote metadata end.
++        slots = (b.num_max_tokens_per_rank * b.num_topk + 15) // 16 * 16
++        view_x = b.x.data_ptr() - ptr
++        remote_end = view_x - 4 * b.num_experts * slots
++        if b.x.device != raw.device or not full <= remote_end <= local or view_x > x:
++            return None
++    return {"qb": (l1, shared), "public": (x, size),
++            "local": (local, size), "max": (full, size)}[mode]
++
++
++class Scratch:
++    """Monotonic allocator. Never reuse a live interval. None means regular allocation."""
++    def __init__(self, raw, begin, end, mode):
++        self.raw, self.begin, self.end, self.mode = raw, begin, end, mode
++        self.cursor = end
++        self.names = set()
++
++    def take(self, name, shape, device):
++        if self.raw is None or device != self.raw.device or name in self.names:
++            return None
++        if name != "qb" and self.mode == "qb":
++            return None
++        if len(shape) < 2 or min(shape) <= 0 or shape[-1] * 2 % 32:
++            return None
++        nbytes = torch.Size(shape).numel() * 2
++        start = (self.cursor - nbytes) // 512 * 512
++        if start < self.begin:
++            return None
++        out = self.raw.narrow(0, start, nbytes).view(torch.bfloat16).view(shape)
++        if out.data_ptr() != self.raw.data_ptr() + start or out.data_ptr() % 512:
++            return None
++        self.cursor = start
++        self.names.add(name)
++        return out
++
++    def close(self):
++        self.raw = None
++
++
++def _fence(group):
++    # Reference path for synchronized eager prefill only. All EP ranks participate,
++    # even on empty ranks, unsupported layouts, or when all requests fall back.
++    torch.npu.synchronize()
++    dist.barrier(group=group)
++    torch.npu.synchronize()
++
++
++@contextmanager
++def borrow(owners, group, *, is_prompt, cp_size, is_npu):
++    if MODE == "off" or not is_prompt or not is_npu or cp_size != 1:
++        yield None
++        return
++    # max requires uniform mode/CP and lockstep prompt layers across the EP group.
++    # Never branch collective participation on a rank-local token count or hit.
++    if MODE == "max":
++        _fence(group)
++    arena = None
++    try:
++        bounds = None
++        if _compatible() and not torch.is_grad_enabled():
++            try:
++                bounds = _bounds(owners, group, MODE)
++            except (AttributeError, TypeError, RuntimeError):
++                bounds = None
++        if bounds is not None and owners[0].buffer.device.type in ("npu", "privateuseone"):
++            begin, end = bounds
++            arena = Scratch(owners[0].buffer, begin, end, MODE)
++            _notice(f"{MODE} [{begin}, {end}) {(end - begin) / 2**20:.3f} MiB; capacity only")
++        else:
++            _notice("disabled for this layout, device, grad mode or DeepGEMM build")
++        yield arena
++    finally:
++        if arena is not None:
++            if os.getenv("DEEPINFER_ATTN_SCRATCH_LOG") == "1":
++                _notice(f"{MODE} used={arena.end - arena.cursor} B, tensors={sorted(arena.names)}")
++            arena.close()
++        if MODE == "max":
++            _fence(group)
+diff --git a/deepinfer/model_executor/parallel_utils/userbuffer.py b/deepinfer/model_executor/parallel_utils/userbuffer.py
+index 3cea956..d92feb2 100644
+--- a/deepinfer/model_executor/parallel_utils/userbuffer.py
++++ b/deepinfer/model_executor/parallel_utils/userbuffer.py
+@@ -13,6 +13,7 @@ from deep_ep import EngramBuffer, EPBuffer
+ 
+ from deepinfer import PLATFORM, envs
+ from deepinfer.logger import init_logger
++from deepinfer.model_executor.parallel_utils.attention_scratch import borrow
+ from deepinfer.model_executor.parallel_utils.cp import CPManager
+ from deepinfer.model_executor.parallel_utils.parallel_state import PG
+ 
+@@ -186,6 +187,12 @@ class _UserBufferManager:
+         )
+         return self.engram
+ 
++    def prefill_scratch(self):
++        return borrow(
++            tuple(self._sym_buffers.values()), PG.expert_parallel_group(),
++            is_prompt=True, cp_size=PG.context_parallel_group().size(), is_npu=PLATFORM.is_npu,
++        )
++
+     def allocate_sym_buffer(
+         self,
+         ep_group: dist.ProcessGroup,
