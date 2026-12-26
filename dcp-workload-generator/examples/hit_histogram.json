@@ -1,0 +1,10 @@
+{
+  "preset": "chat", "seed": 42, "count": 400,
+  "arrival": {"mode":"poisson", "qps": 10},
+  "length": {"mode":"loguniform", "min": 256, "max": 16384, "align": 128},
+  "hit": {
+    "mode":"histogram", "block": 128,
+    "bins": [[0,0,30], [0.01,0.25,10], [0.25,0.5,10], [0.5,0.75,15], [0.75,0.9,20], [0.9,0.99,15]]
+  },
+  "cache": {"mode":"pool", "pool_size":8, "zipf":1.2}
+}

@@ -1,0 +1,7 @@
+{
+  "preset":"session","count":256,"seed":2026,
+  "arrival":{"mode":"gamma","qps":6,"cv":1.25},
+  "length":{"mode":"lognormal","min":128,"max":16384,"align":128,"center":896,"sigma":0.9},
+  "hit":{"mode":"history","block":128,"min_new":128},
+  "cache":{"mode":"session","gap_ms":1500,"turns":6,"reuse":0.85,"grow":true}
+}

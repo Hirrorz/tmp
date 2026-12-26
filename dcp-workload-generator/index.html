@@ -1,0 +1,2445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>DCP Workload · 请求负载生成器</title>
+  <link rel="icon" href="data:,">
+  <style>:root {
+  --bg: #f3f6fb;
+  --ink: #18243b;
+  --secondary: #54647d;
+  --muted: #65758e;
+  --line: #dfe6f1;
+  --blue: #275ef1;
+  --soft: #f6f8fc;
+  --mono: Consolas, "Liberation Mono", monospace;
+  --font:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  border-radius: 7px;
+  border: 1px solid #d9e1ee;
+  background: white;
+}
+button,
+.brand,
+.actions,
+.top,
+.title,
+.split,
+.legend,
+summary,
+.pair,
+.seg,
+.pages,
+.foot,
+.input,
+.sidebar-foot,
+.note,
+.metrics span,
+.legend span,
+.side,
+.check,
+.status,
+h2,
+h3 {
+  display: flex;
+  align-items: center;
+}
+button {
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+  height: 35px;
+  padding: 0 13px;
+  gap: 7px;
+  justify-content: center;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
+}
+button:hover:not(:disabled) {
+  background: #eff5ff;
+  color: var(--blue);
+  border-color: #b6cbfb;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:focus-visible {
+  outline: 2px solid #7da4ff;
+  outline-offset: 2px;
+}
+button.flat {
+  background: none;
+  border: 0;
+  color: var(--secondary);
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  flex-shrink: 0;
+}
+.wrap {
+  width: min(95%, 1600px);
+  margin: auto;
+}
+header {
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.top,
+.pages {
+  justify-content: space-between;
+}
+.top {
+  height: 68px;
+}
+.brand {
+  gap: 10px;
+}
+.brand span {
+  font-size: 15px;
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+  margin-left: 8px;
+  color: var(--secondary);
+}
+h1 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+h2 {
+  font-size: 17px;
+  gap: 9px;
+}
+h3 {
+  font-size: 15px;
+  gap: 8px;
+}
+h3 span {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+}
+.actions {
+  gap: 10px;
+}
+.split {
+  position: relative;
+}
+.split > button,
+#apply {
+  color: white;
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.split > button:hover:not(:disabled),
+#apply:hover {
+  color: white;
+  background: #194edd;
+}
+#zip {
+  border-radius: 7px 0 0 7px;
+}
+#more {
+  padding: 0 8px;
+  border-radius: 0 7px 7px 0;
+  border-left-color: #ffffff4a;
+}
+#menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 6;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 26px #17234120;
+  border-radius: 10px;
+  padding: 6px;
+  width: 270px;
+}
+#menu button {
+  width: 100%;
+  border: 0;
+  justify-content: space-between;
+  font-size: 13px;
+}
+#menu b {
+  color: var(--muted);
+  font: 12px var(--mono);
+}
+main.wrap {
+  display: grid;
+  grid-template-columns: clamp(316px, 24.5vw, 390px) minmax(0, 1fr);
+  gap: 22px;
+  margin: 22px auto 40px;
+  align-items: start;
+}
+.card {
+  border-radius: 13px;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 4px #203a5a06;
+  min-width: 0;
+}
+.title {
+  gap: 12px;
+  min-height: 55px;
+}
+.title h2 .icon {
+  color: var(--blue);
+  width: 20px;
+  height: 20px;
+}
+.title .flat:last-child,
+.title > .side:last-child,
+.seg,
+#shuffle,
+.legend,
+#query {
+  margin-left: auto;
+}
+.title .flat .icon {
+  width: 15px;
+  height: 15px;
+}
+aside > .title,
+#scenario,
+.fields,
+summary,
+.sidebar-foot {
+  padding: 0 20px;
+}
+#scenario,
+.fields {
+  display: grid;
+  gap: 13px;
+  padding-bottom: 18px;
+}
+#scenario {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+#scenario p,
+.fields p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: -5px;
+}
+#preset {
+  background-color: #f1f6ff;
+  font-weight: 600;
+  color: #2157d3;
+  border-color: #c6d8ff;
+}
+label {
+  font-weight: 500;
+  display: block;
+  font-size: 12px;
+  color: var(--secondary);
+  min-width: 0;
+}
+label > select,
+.input {
+  margin-top: 5px;
+}
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  height: 35px;
+  min-width: 0;
+  font-size: 13px;
+  padding: 0 10px;
+  color: var(--ink);
+  font-weight: 500;
+}
+select {
+  cursor: pointer;
+  appearance: none;
+  padding-right: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%23556785' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+input[type="number"] {
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+.input {
+  position: relative;
+}
+.input small {
+  position: absolute;
+  right: 10px;
+  color: var(--muted);
+  font-weight: 400;
+  pointer-events: none;
+  font-size: 12px;
+}
+.input:has(small:not(:empty)) input {
+  padding-right: 44px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px #2962ff12;
+  border-color: #88acfa;
+}
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.check {
+  gap: 8px;
+}
+.pair {
+  gap: 12px;
+}
+.pair > * {
+  flex: 1;
+}
+details,
+.sidebar-foot {
+  border-top: 1px solid #e6ebf4;
+}
+summary {
+  font-size: 14px;
+  font-weight: 600;
+  gap: 9px;
+  cursor: pointer;
+  list-style: none;
+  height: 49px;
+  user-select: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary .icon:first-child {
+  color: var(--blue);
+}
+summary .icon:last-child {
+  margin-left: auto;
+  color: var(--secondary);
+  width: 16px;
+}
+details[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+summary:hover {
+  color: var(--blue);
+}
+.edit {
+  background: #f2f6ff;
+  color: #255bda;
+  border: 1px solid #d7e4ff;
+  justify-content: flex-start;
+}
+.edit span {
+  margin-left: auto;
+  font-size: 12px;
+}
+.sidebar-foot,
+.note {
+  font-size: 12px;
+  gap: 8px;
+  color: var(--secondary);
+  line-height: 1.7;
+  align-items: flex-start;
+}
+.sidebar-foot {
+  padding-block: 16px;
+}
+.note {
+  padding: 4px 3px;
+}
+.note .icon,
+.sidebar-foot .icon {
+  margin-top: 2px;
+  width: 16px;
+}
+#preview,
+.two,
+.metrics {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+#preview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.preview-title {
+  min-height: 36px;
+}
+.preview-title h2 {
+  font-size: 19px;
+}
+.status {
+  font-size: 12px;
+  gap: 7px;
+  color: var(--secondary);
+}
+.status:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #17ac84;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #18a78313;
+}
+#shuffle {
+  height: 32px;
+  font-size: 12px;
+}
+#output {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+}
+.metrics > div {
+  padding: 16px 18px;
+  display: grid;
+  gap: 6px;
+}
+.metrics span {
+  font-size: 13px;
+  color: var(--secondary);
+  gap: 8px;
+  font-weight: 500;
+}
+.metrics .icon {
+  color: var(--blue);
+  stroke-width: 2;
+}
+.metrics > div:nth-child(2) .icon {
+  color: #7560da;
+}
+.metrics > div:nth-child(3) .icon {
+  color: #d37a12;
+}
+.metrics > div:nth-child(4) .icon {
+  color: #039686;
+}
+.metrics strong {
+  font-size: clamp(22px, 1.93vw, 31px);
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+.metrics small {
+  font-size: 12px;
+  color: var(--muted);
+}
+#preview section.card {
+  padding: 0 19px 15px;
+}
+.series .title {
+  min-height: 60px;
+}
+select#resolution {
+  width: 101px;
+  font-size: 12px;
+  height: 30px;
+  margin-left: 5px;
+}
+.legend {
+  gap: 14px;
+}
+.legend span,
+.side {
+  font-size: 12px;
+  color: var(--secondary);
+  gap: 6px;
+}
+.legend span:before {
+  content: "";
+  border-radius: 2px;
+  width: 10px;
+  height: 9px;
+  background: #326bf4;
+}
+.legend span:nth-child(2):before {
+  background: #0baa9c;
+}
+.legend span:nth-child(3):before {
+  background: #b3d2ff;
+}
+.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.chart {
+  width: 100%;
+  min-width: 0;
+  position: relative;
+}
+.chart svg {
+  display: block;
+  overflow: visible;
+  width: 100%;
+}
+.chart text {
+  font: 11.5px var(--font);
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.grid {
+  stroke: #dfe6f1;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.hover {
+  fill: transparent;
+}
+.hover:hover {
+  fill: #3470ff0e;
+}
+#scatter circle:hover {
+  stroke: #133e91;
+  stroke-width: 1.5;
+}
+.seg {
+  padding: 3px;
+  border-radius: 7px;
+  background: #f0f3f8;
+  gap: 1px;
+}
+.seg button {
+  height: 23px;
+  line-height: 1;
+  font-size: 11.5px;
+  padding: 0 10px;
+  border: none;
+  color: var(--secondary);
+  background: none;
+  border-radius: 5px;
+}
+.seg button.on {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 4px #132c5a20;
+  font-weight: 600;
+}
+.foot {
+  font-size: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #eaf0f7;
+  justify-content: space-around;
+  padding-top: 12px;
+  gap: 4px;
+  color: var(--muted);
+}
+.foot b {
+  font-size: 13px;
+  color: var(--ink);
+  margin-left: 4px;
+}
+#matrix {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+  font-size: 11.5px;
+  align-items: center;
+  height: 250px;
+  color: var(--secondary);
+}
+#matrix b {
+  display: grid;
+  align-items: center;
+  align-self: stretch;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.gradient {
+  display: inline-block;
+  width: 48px;
+  height: 8px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #3966f7, #07a98b);
+}
+#tooltip,
+#notice {
+  position: fixed;
+  white-space: pre-line;
+  font-size: 12px;
+  color: #fff;
+  line-height: 1.75;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: #1c2b44;
+  box-shadow: 0 5px 20px #243f6133;
+  z-index: 16;
+  pointer-events: none;
+}
+#notice {
+  left: 50%;
+  bottom: 25px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  max-width: 90%;
+  width: max-content;
+}
+#warning {
+  position: sticky;
+  top: 10px;
+}
+#warning,
+#issue {
+  background: #fff6eb;
+  color: #995113;
+  padding: 14px;
+  border-radius: 8px;
+}
+#issue:empty {
+  display: none;
+}
+#query {
+  width: 164px;
+  height: 30px;
+  font-size: 12px;
+}
+.records .title {
+  min-height: 62px;
+}
+.records .title .flat:last-child {
+  margin-left: 0;
+}
+.scroll {
+  max-width: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  font-size: 12px;
+}
+td,
+th {
+  font-weight: 400;
+  border-bottom: 1px solid #e7edf5;
+  padding: 9px 7px;
+  text-align: right;
+}
+th {
+  font-weight: 500;
+  color: var(--secondary);
+  background: #f5f8fc;
+}
+th button {
+  border: none;
+  background: none;
+  font-size: 12px;
+  display: inline-flex;
+  padding: 0;
+  height: 22px;
+}
+th:first-child,
+td:first-child {
+  text-align: left;
+  padding-left: 10px;
+}
+td:first-child {
+  font: 12px var(--mono);
+}
+tr:hover td {
+  background: #f7faff;
+}
+.pages {
+  font-size: 12px;
+  margin-top: 15px;
+  justify-content: flex-end;
+  gap: 14px;
+  color: var(--secondary);
+}
+.pages button {
+  height: 29px;
+  font-size: 12px;
+  padding: 0 10px;
+}
+dialog {
+  border: 0;
+  border-radius: 14px;
+  width: min(760px, 94%);
+  padding: 9px 21px 20px;
+  box-shadow: 0 24px 100px #102f533a;
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: #1a2a4666;
+}
+dialog p {
+  font-size: 13px;
+  color: var(--secondary);
+  margin: 0 0 15px;
+}
+dialog input {
+  min-width: 68px;
+  text-align: right;
+}
+dialog textarea {
+  height: 240px;
+  padding: 14px;
+  font: 13px/1.7 var(--mono);
+}
+dialog .scroll {
+  max-height: 52vh;
+}
+dialog .actions {
+  justify-content: space-between;
+  margin-top: 15px;
+}
+#apply {
+  margin-left: auto;
+}
+@media (max-width: 1220px) {
+  main.wrap {
+    gap: 16px;
+    grid-template-columns: 290px minmax(0, 1fr);
+  }
+  aside > .title,
+  #scenario,
+  .fields,
+  summary,
+  .sidebar-foot {
+    padding-inline: 15px;
+  }
+  #preview section.card {
+    padding-inline: 14px;
+  }
+  .metrics > div {
+    padding: 14px;
+  }
+  .metrics,
+  .two {
+    gap: 10px;
+  }
+  .metrics span,
+  .metrics small {
+    font-size: 12px;
+  }
+  .title {
+    gap: 6px;
+  }
+  .foot {
+    font-size: 11px;
+  }
+  .foot b {
+    font-size: 12px;
+    margin-left: 2px;
+  }
+}
+@media (max-width: 1000px) {
+  .brand span {
+    display: none;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .series .title {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 0;
+  }
+  .legend {
+    order: 3;
+    flex-basis: 100%;
+  }
+  select#resolution {
+    margin-left: auto;
+  }
+  #query {
+    width: 124px;
+  }
+  .actions button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 760px) {
+  .wrap {
+    width: calc(100% - 24px);
+  }
+  aside > .title {
+    min-height: 43px;
+  }
+  summary {
+    height: 38px;
+  }
+  .top {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px 0;
+    gap: 10px;
+  }
+  .brand span {
+    display: block;
+    font-size: 12px;
+    padding-left: 10px;
+    margin-left: 0;
+  }
+  .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+  h1 {
+    font-size: 19px;
+  }
+  .top .actions {
+    width: 100%;
+    gap: 7px;
+  }
+  .top .actions > button,
+  .split {
+    flex: 1;
+  }
+  .actions button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  main.wrap {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+  aside,
+  #preview {
+    width: 100%;
+  }
+  #scenario {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  #scenario label:first-child,
+  #scenario p,
+  #scenario > .pair {
+    grid-column: 1/-1;
+  }
+  #scenario > label:last-child {
+    grid-column: 1/-1;
+  }
+  .sidebar-foot {
+    display: none;
+  }
+  .metrics strong {
+    font-size: 22px;
+  }
+  .title h3 {
+    font-size: 14px;
+  }
+  .preview-title h2 {
+    font-size: 16px;
+  }
+  .status {
+    font-size: 11px;
+  }
+  .foot span {
+    display: grid;
+    text-align: center;
+  }
+  #matrix {
+    gap: 2px;
+    font-size: 10px;
+  }
+  #query {
+    width: 102px;
+  }
+  .side {
+    font-size: 11px;
+  }
+  .seg button {
+    padding: 0 7px;
+  }
+  .chart text {
+    font-size: 10.5px;
+  }
+  .records #found {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .top button .icon {
+    display: none;
+  }
+  #more .icon {
+    display: block;
+  }
+  .metrics > div {
+    padding: 11px;
+  }
+  #preview section.card {
+    padding-inline: 10px;
+  }
+  .metrics strong {
+    font-size: 19px;
+  }
+  .metrics span {
+    gap: 4px;
+  }
+  .gradient {
+    width: 25px;
+  }
+  .brand span {
+    display: none;
+  }
+  .legend {
+    gap: 8px;
+  }
+  #shuffle {
+    padding: 0 7px;
+  }
+  #shuffle svg {
+    display: none;
+  }
+  .title {
+    gap: 8px;
+  }
+}
+</style>
+</head>
+<body>
+  <header><div class="wrap top">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#173eb5" d="m2 25 16-8 16 8-16 8z"/><path fill="#fff" d="m2 19 16-8 16 8-16 8.6z"/><path fill="#3066fc" d="m2 17.5 16-8 16 8-16 8.2z"/><path fill="#fff" d="m2 11.5 16-8 16 8-16 8.6z"/><path fill="#6693ff" d="m2 10 16-8 16 8-16 8.2z"/><path fill="#275eef" d="m2 10 16-8v16.2z"/></svg>
+      <h1>DCP Workload</h1><span>请求负载生成器</span>
+    </div>
+    <div class="actions">
+      <button id="load"><i data-i="upload"></i>导入配置</button>
+      <input id="local" type="file" accept=".json,application/json" hidden>
+      <button id="config"><i data-i="file"></i>导出配置</button>
+      <div class="split">
+        <button id="zip"><i data-i="download"></i>下载数据集</button>
+        <button id="more" aria-label="更多下载格式" aria-controls="menu" aria-expanded="false"><i data-i="down"></i></button>
+        <div id="menu" hidden>
+          <button data-export="trace">请求流 <b>trace.jsonl</b></button>
+          <button data-export="meta">请求元数据 <b>trace_meta.jsonl</b></button>
+          <button data-export="csv">请求明细表 <b>preview.csv</b></button>
+          <button data-export="stats">统计摘要 <b>workload_stats.json</b></button>
+          <button data-export="pool">前缀预热 <b>prefix_pool.jsonl</b></button>
+        </div>
+      </div>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <aside class="card">
+      <div class="title"><h2><i data-i="settings"></i>负载配置</h2><button id="reset" class="flat"><i data-i="reset"></i>重置</button></div>
+      <div id="scenario"></div>
+      <div id="params"></div>
+      <div class="sidebar-foot"><i data-i="info"></i><div>合成场景仅用于压测。配置、请求和 token 全部在本地生成。</div></div>
+    </aside>
+    <section id="preview">
+      <div class="title preview-title"><h2>负载预览</h2><span class="status" id="status">本地生成</span>
+        <button id="shuffle"><i data-i="shuffle"></i>更换种子</button></div>
+      <div id="warning" role="alert" hidden></div>
+      <div id="output">
+        <div class="metrics" id="metrics"></div>
+        <section class="card series">
+          <div class="title"><h3>流量与计算负载</h3><div class="legend"><span>到达请求</span><span>新增 Q</span><span>目标命中 H</span></div>
+          <select id="resolution" aria-label="时间粒度"><option value="auto">自动分桶</option><option value="0.1">100 ms</option><option value="1">1 秒</option><option value="5">5 秒</option><option value="10">10 秒</option></select></div>
+          <div class="chart" id="traffic"></div>
+        </section>
+        <div class="two">
+          <section class="card">
+            <div class="title"><h3>输入长度分布 <span>L 上限</span></h3><div class="seg" id="lenView"><button data-v="count" class="on">请求数</button><button data-v="tokens">Tokens</button></div></div>
+            <div class="chart" id="lhist"></div>
+            <div class="foot" id="lstats"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>目标命中率分布</h3><span class="side" id="cold"></span></div>
+            <div class="chart" id="hhist"></div>
+            <div class="foot" id="hstats"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>长度 × 目标命中率</h3><span class="side">请求数</span></div>
+            <div id="matrix"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>请求到达散点</h3><span class="side">命中率 0% <i class="gradient"></i> 100%</span></div>
+            <div class="chart" id="scatter"></div>
+          </section>
+        </div>
+        <div class="note" id="note"></div>
+        <section class="card records">
+          <div class="title"><h3>请求明细</h3><span class="side" id="found"></span><input type="search" id="query" placeholder="搜索请求 ID" aria-label="搜索请求 ID"><button data-export="csv" class="flat"><i data-i="download"></i>CSV</button></div>
+          <div class="scroll"><table><thead id="cols"></thead><tbody id="rows"></tbody></table></div>
+          <div class="pages"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <div id="tooltip" hidden></div>
+  <div id="notice" role="status" hidden></div>
+  <dialog id="editor">
+    <div class="title"><h2 id="editor-title"></h2><button class="flat" id="cancel" aria-label="关闭"><i data-i="close"></i></button></div>
+    <p id="instructions"></p>
+    <div class="scroll"><div id="sheet"></div></div>
+    <div id="issue"></div>
+    <div class="actions"><button id="append">添加一行</button><button id="apply">应用设置</button></div>
+  </dialog>
+  <script>globalThis.spec={"defaults": {"version": 1, "preset": "mixed", "seed": 42, "count": 512, "duration_s": 0, "arrival": {"mode": "gamma", "qps": 12, "cv": 1.35, "peak": 48, "period_s": 12, "burst_s": 2, "batch": 32, "segments": [[10, 2], [10, 8], [10, 30], [10, 15], [10, 5], [10, 1]], "timestamps_ms": [0, 42, 220, 590, 650, 1050, 2430]}, "length": {"mode": "bimodal", "min": 128, "max": 16384, "align": 128, "fixed": 2048, "center": 2048, "sd": 1024, "sigma": 1.05, "alpha": 1.35, "long_weight": 0.19, "split": 0.17, "bins": [[128, 512, 15], [513, 2048, 30], [2049, 4096, 20], [4097, 8192, 20], [8193, 16384, 15]], "samples": [128, 256, 320, 512, 768, 1024, 2048, 8192], "long_start": 0.52}, "hit": {"mode": "conditional", "min": 0, "max": 0.99, "fixed": 0.5, "alpha": 4, "beta": 1.7, "zero": 0.35, "high_weight": 0.6, "block": 128, "min_new": 1, "bins": [[0, 0, 30], [0.01, 0.25, 10], [0.25, 0.5, 10], [0.5, 0.75, 15], [0.75, 0.9, 20], [0.9, 0.99, 15]], "matrix": [[2048, 70, 20, 5, 5, 0], [8192, 40, 20, 20, 15, 5], [32768, 20, 15, 20, 30, 15], [65536, 10, 10, 15, 40, 25], [null, 5, 5, 10, 35, 45]], "q": 2048, "values": [0, 0.5, 0.75, 0.875, 0.9375]}, "cache": {"mode": "pool", "pool_size": 16, "zipf": 1.15, "reuse": 0.82, "gap_ms": 1200, "turns": 8, "grow": true}, "tokens": {"min": 1000, "max": 30000}}, "presets": {"mixed": {"title": "长短混合", "description": "双峰长度，短请求偏冷，长请求更常复用前缀。"}, "chat": {"title": "日常对话", "description": "短输入居多，穿插少量高命中请求。", "arrival": {"mode": "poisson", "qps": 18}, "length": {"mode": "lognormal", "max": 8192, "center": 896, "sigma": 0.94}, "hit": {"mode": "zero_beta", "zero": 0.65, "alpha": 2, "beta": 3}}, "session": {"title": "多轮会话", "description": "首轮冷启动，后续轮次追加上下文并复用前一轮输入。", "arrival": {"mode": "poisson", "qps": 9}, "length": {"mode": "lognormal", "max": 32768, "center": 1050, "sigma": 0.84}, "hit": {"mode": "history"}, "cache": {"mode": "session"}}, "agent": {"title": "Coding Agent", "description": "成批到达的长上下文，多轮复用，偶尔重开会话。", "count": 180, "arrival": {"mode": "burst", "qps": 2, "peak": 14}, "length": {"mode": "lognormal", "min": 4096, "max": 131072, "center": 12500}, "hit": {"mode": "zero_beta", "zero": 0.1, "alpha": 12, "beta": 1.3}, "cache": {"mode": "session", "reuse": 0.9, "gap_ms": 900}}, "rag": {"title": "RAG 检索", "description": "重复的系统前缀与不同检索材料组合。", "arrival": {"mode": "poisson", "qps": 10}, "length": {"mode": "lognormal", "min": 2048, "max": 32768, "center": 6100, "sigma": 0.7}, "hit": {"mode": "beta", "alpha": 2, "beta": 5}, "cache": {"pool_size": 8}}, "document": {"title": "长文档分析", "description": "长尾输入，低命中，检验长上下文压力。", "count": 100, "arrival": {"mode": "gamma", "qps": 2, "cv": 1.1}, "length": {"mode": "loguniform", "min": 16384, "max": 131072}, "hit": {"mode": "zero_beta", "zero": 0.8, "alpha": 1, "beta": 6}}, "hot": {"title": "热点前缀", "description": "共享少数高频前缀，按 Zipf 权重挑选。", "count": 256, "length": {"mode": "loguniform", "min": 4096, "max": 65536}, "hit": {"mode": "beta", "alpha": 9, "beta": 1.6}, "cache": {"pool_size": 48, "zipf": 1.8}}, "tide": {"title": "潮汐流量", "description": "60 秒内依次升压、触顶、回落，观察队列恢复。", "duration_s": 60, "count": 0, "arrival": {"mode": "piecewise"}, "length": {"mode": "pareto", "min": 512, "max": 65536, "alpha": 1.05}}, "batch": {"title": "离线批量", "description": "每 3 秒同时到达 32 条冷请求。", "arrival": {"mode": "batch", "period_s": 3}, "length": {"mode": "histogram"}, "hit": {"mode": "fixed", "fixed": 0}}, "stress": {"title": "极端压力", "description": "长短交替，每隔一段时间出现流量尖峰。", "count": 96, "arrival": {"mode": "burst", "qps": 4, "peak": 24, "period_s": 8, "burst_s": 1}, "length": {"mode": "alternating", "max": 131072}, "hit": {"mode": "alternate"}}, "same_l": {"title": "等 L 变命中", "description": "固定 32K，依次改变目标前缀长度。", "count": 125, "length": {"mode": "fixed", "fixed": 32768, "max": 32768}, "hit": {"mode": "sequence", "values": [0, 0.5, 0.75, 0.875, 0.9375]}}, "same_q": {"title": "等 Q 变历史", "description": "每条目标新增 2K，仅改变历史长度。", "count": 100, "length": {"mode": "sequence", "min": 2048, "max": 131072, "samples": [2048, 10240, 32768, 65536, 131072]}, "hit": {"mode": "fixed_q", "q": 2048}}, "cv": {"title": "突发度对照", "description": "固定长度、命中与种子，调整 CV 并比较到达时间。", "arrival": {"mode": "gamma", "cv": 2}, "length": {"mode": "fixed", "fixed": 4096}, "hit": {"mode": "fixed", "fixed": 0.5}}, "hol": {"title": "队头阻塞", "description": "约 95% 短请求和 5% 极长冷请求。", "count": 384, "length": {"mode": "histogram", "max": 131072, "bins": [[512, 2048, 95], [65536, 131072, 5]]}, "hit": {"mode": "fixed", "fixed": 0}}, "oscillation": {"title": "阈值震荡", "description": "循环输入临界长度，检查 CP 决策的稳定性。", "arrival": {"mode": "constant", "qps": 15}, "length": {"mode": "sequence", "min": 1, "align": 1, "samples": [1000, 1050, 1270, 1290, 1500, 1550, 1010]}, "hit": {"mode": "fixed", "fixed": 0}}}};</script>
+  <script>// Deterministic browser implementation. The parity tests compare it with workload.py.
+(function (root) {
+  "use strict";
+  const spec = root.spec;
+  const bands = [
+    [0, 0],
+    [0, 0.5],
+    [0.5, 0.8],
+    [0.8, 0.95],
+    [0.95, 1],
+  ];
+  const modes = {
+    arrival: {
+      constant: "恒定间隔",
+      poisson: "泊松到达",
+      gamma: "Gamma 到达",
+      burst: "周期突发",
+      piecewise: "分段流量",
+      periodic: "平滑周期",
+      batch: "批量到达",
+      empirical: "时间戳样本",
+    },
+    length: {
+      fixed: "固定长度",
+      uniform: "均匀分布",
+      loguniform: "对数均匀",
+      normal: "正态分布",
+      lognormal: "对数正态",
+      pareto: "Pareto 长尾",
+      bimodal: "双峰混合",
+      histogram: "自定义直方图",
+      empirical: "经验分布",
+      sequence: "循环序列",
+      alternating: "长短交替",
+    },
+    hit: {
+      fixed: "固定命中率",
+      uniform: "均匀分布",
+      beta: "Beta 分布",
+      zero_beta: "零膨胀 Beta",
+      bimodal: "双峰分布",
+      histogram: "自定义直方图",
+      conditional: "按 L 条件分布",
+      sequence: "循环序列",
+      alternate: "高低交替",
+      fixed_q: "固定新增 Q",
+      history: "复用上一轮",
+    },
+    cache: { pool: "共享前缀池", session: "多轮会话", target: "仅标注目标" },
+  };
+  function check(ok, msg) {
+    if (!ok) throw Error(msg);
+  }
+  function merge(src, patch) {
+    check(patch && typeof patch === "object" && !Array.isArray(patch), "配置需为 JSON 对象");
+    for (const [k, v] of Object.entries(patch)) {
+      check(Object.hasOwn(src, k), "未知配置项 " + k);
+      if (src[k] && typeof src[k] === "object" && !Array.isArray(src[k])) merge(src[k], v);
+      else src[k] = JSON.parse(JSON.stringify(v));
+    }
+    return src;
+  }
+  function configFor(name = "mixed", patch = {}) {
+    check(Object.hasOwn(spec.presets, name), "场景无效");
+    const { title, description, ...fields } = spec.presets[name];
+    const cfg = merge(JSON.parse(JSON.stringify(spec.defaults)), { ...fields, preset: name });
+    if (patch.count && !("duration_s" in patch)) cfg.duration_s = 0;
+    if (patch.duration_s && !("count" in patch)) cfg.count = 0;
+    return merge(cfg, patch);
+  }
+  function validate(c) {
+    const { arrival: a, length: l, hit: h, cache: k, tokens: tok } = c;
+    const num = (x, lo = 0, hi = 1e12) => Number.isFinite(x) && x >= lo && x <= hi;
+    const int = (x, lo = 0, hi = 1e12) => Number.isInteger(x) && num(x, lo, hi);
+    const list = (x) => Array.isArray(x) && x.length > 0;
+    for (const key in modes) check(Object.hasOwn(modes[key], c[key].mode), "分布配置无效 " + key);
+    check(c.version === 1 && int(c.seed, 0, 4294967295), "版本或随机种子无效");
+    check(
+      int(c.count, 0, 10000000) && num(c.duration_s, 0, 1e7) && Boolean(c.count) !== Boolean(c.duration_s),
+      "请求数或时长必须且只能有一项大于 0",
+    );
+    check(num(a.qps, 1e-6, 1e6) && num(a.cv, 0.01, 20), "QPS 必须为正，CV 范围 0.01 至 20");
+    check(num(a.period_s, 0.001, 1e7) && int(a.batch, 1, 1e7), "周期或批大小无效");
+    if (["burst", "periodic"].includes(a.mode)) check(num(a.peak, a.qps, 1e6), "峰值 QPS 不能低于基础 QPS");
+    if (a.mode === "burst") check(num(a.burst_s, 0.001, a.period_s), "突发时长不能超过周期");
+    if (a.mode === "piecewise")
+      check(
+        list(a.segments) &&
+          a.segments.every((r) => list(r) && r.length === 2 && num(r[0], 0.001, 1e7) && num(r[1], 0, 1e6)) &&
+          a.segments.some((r) => r[1]),
+        "分段需要 [秒数, QPS]，不能全为零流量",
+      );
+    if (a.mode === "empirical")
+      check(
+        list(a.timestamps_ms) &&
+          a.timestamps_ms.length >= c.count &&
+          a.timestamps_ms.every((t, i, arr) => num(t) && (!i || t >= arr[i - 1])),
+        "时间戳样本需按毫秒递增且数量充足",
+      );
+    const alignable = (x, y) => Math.ceil(x / l.align) <= Math.floor(y / l.align);
+    check(
+      int(l.min, 1, 1e7) && int(l.max, l.min, 1e7) && int(l.align, 1, l.max) && alignable(l.min, l.max),
+      "长度区间内需至少包含一个可对齐的 L",
+    );
+    if (l.mode === "fixed")
+      check(int(l.fixed, l.min, l.max) && l.fixed % l.align === 0, "固定长度须在范围内且对齐");
+    if (["empirical", "sequence"].includes(l.mode))
+      check(list(l.samples) && l.samples.every((x) => int(x, l.min, l.max)), "长度样本为空或超出 L 范围");
+    check(
+      num(l.center, 0.0001) && num(l.sd, 0.0001) && num(l.sigma, 0.0001, 10) && num(l.alpha, 0.001, 100),
+      "长度分布参数无效",
+    );
+    check(
+      num(l.split, 0, 1) && num(l.long_start, l.split, 1) && num(l.long_weight, 0, 1),
+      "双峰比例应在 0 到 1 之间，短区间不能超过长区间",
+    );
+    for (const [obj, lo, hi] of [
+      [l, l.min, l.max],
+      [h, 0, 1],
+    ])
+      if (obj.mode === "histogram") {
+        check(
+          list(obj.bins) &&
+            obj.bins.every(
+              (r) =>
+                list(r) &&
+                r.length === 3 &&
+                num(r[0], lo, hi) &&
+                num(r[1], r[0], hi) &&
+                num(r[2]) &&
+                (obj !== l || alignable(r[0], r[1])),
+            ) &&
+            obj.bins.some((r) => r[2]),
+          "检查分桶范围、每桶可对齐长度和非负权重",
+        );
+      }
+    check(
+      num(h.min, 0, 1) && num(h.max, h.min, 1) && [h.fixed, h.zero, h.high_weight].every((x) => num(x, 0, 1)),
+      "命中率配置须在 0 到 1 之间",
+    );
+    check(num(h.alpha, 0.05, 1000) && num(h.beta, 0.05, 1000), "Beta 参数范围 0.05 至 1000");
+    check(int(h.block, 1, 1e7) && int(h.min_new, 0, l.min), "Block 必须为正数，保留的最少新增量不能超过最短 L");
+    if (h.mode === "sequence")
+      check(list(h.values) && h.values.every((x) => num(x, 0, 1)), "命中率序列必须为 0 到 1 之间的数");
+    if (h.mode === "history") check(k.mode === "session", "复用上一轮须配合多轮会话");
+    if (h.mode === "fixed_q") check(int(h.q, h.min_new, l.min), "固定 Q 应在最少新增量和最短 L 之间");
+    if (h.mode === "conditional")
+      check(
+        list(h.matrix) &&
+          h.matrix.every(
+            (r, i, rs) =>
+              list(r) &&
+              r.length === 6 &&
+              r.slice(1).every((x) => num(x)) &&
+              r.slice(1).some(Boolean) &&
+              (i === rs.length - 1 ? r[0] === null : int(r[0], (i ? rs[i - 1][0] : 0) + 1, 1e10)),
+          ),
+        "条件分布每行需要递增的 L 上限和 5 个非负权重，末行上限为 null",
+      );
+    check(
+      int(k.pool_size, 1, 1e5) &&
+        num(k.zipf, 0, 10) &&
+        num(k.reuse, 0, 1) &&
+        num(k.gap_ms) &&
+        int(k.turns, 1, 1024) &&
+        typeof k.grow === "boolean",
+      "前缀池或会话参数无效",
+    );
+    check(
+      int(tok.min, 0, 2147483646) && int(tok.max, tok.min + 1, 2147483647),
+      "Token ID 范围需至少包含两个非负整数",
+    );
+  }
+  function mix(x) {
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
+  class RNG {
+    constructor(seed, stream) {
+      this.s = mix(seed ^ Math.imul(stream, 0x9e3779b9)) || 1;
+    }
+    rand() {
+      let s = this.s;
+      s ^= s << 13;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      this.s = s >>> 0;
+      return (this.s + 0.5) / 4294967296;
+    }
+    uniform(x, y) {
+      return x + this.rand() * (y - x);
+    }
+    normal() {
+      return Math.sqrt(-2 * Math.log(this.rand())) * Math.cos(2 * Math.PI * this.rand());
+    }
+    gamma(shape) {
+      if (shape < 1) return this.gamma(1 + shape) * this.rand() ** (1 / shape);
+      const d = shape - 1 / 3;
+      for (;;) {
+        const x = this.normal();
+        let v = 1 + x / Math.sqrt(9 * d);
+        if (v <= 0) continue;
+        v = v ** 3;
+        if (Math.log(this.rand()) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+      }
+    }
+    weighted(weights) {
+      let x = this.rand() * weights.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < weights.length; i++) if ((x -= weights[i]) < 0) return i;
+      return weights.length - 1;
+    }
+  }
+  function bsearch(xs, x, right = false) {
+    let l = 0,
+      r = xs.length;
+    while (l < r) {
+      const m = (l + r) >>> 1;
+      if (xs[m] < x || (right && xs[m] === x)) l = m + 1;
+      else r = m;
+    }
+    return Math.min(l, xs.length - 1);
+  }
+  function* arrivals(c) {
+    const a = c.arrival,
+      { mode, qps } = a,
+      rng = new RNG(c.seed, 1);
+    if (mode === "empirical") {
+      yield* a.timestamps_ms;
+      return;
+    }
+    if (["burst", "periodic", "piecewise"].includes(mode)) {
+      const stages =
+        mode === "burst"
+          ? [
+              [a.burst_s, a.peak],
+              [a.period_s - a.burst_s, qps],
+            ]
+          : mode === "periodic"
+            ? Array.from({ length: 128 }, (_, i) => [
+                a.period_s / 128,
+                qps + ((a.peak - qps) * (1 - Math.cos((2 * Math.PI * (i + 0.5)) / 128))) / 2,
+              ])
+            : a.segments;
+      const ends = [],
+        starts = [];
+      let seconds = 0,
+        mass = 0,
+        hazard = 0;
+      for (const [dt, rate] of stages) {
+        if (rate * dt > 0) {
+          starts.push([seconds, mass, rate]);
+          mass += dt * rate;
+          ends.push(mass);
+        }
+        seconds += dt;
+      }
+      while (true) {
+        hazard -= Math.log(rng.rand());
+        const pos = hazard % mass,
+          cycle = Math.floor(hazard / mass);
+        const [start, prior, rate] = starts[bsearch(ends, pos, true)];
+        yield (cycle * seconds + start + (pos - prior) / rate) * 1000;
+      }
+    }
+    const shape = 1 / a.cv ** 2;
+    let time = 0;
+    for (let i = 0; ; i++) {
+      if (mode === "constant") time = i / qps;
+      else if (mode === "batch") time = Math.floor(i / a.batch) * a.period_s;
+      else if (mode === "poisson") time -= Math.log(rng.rand()) / qps;
+      else time += rng.gamma(shape) / shape / qps;
+      yield time * 1000;
+    }
+  }
+  function sampleL(l, r, i) {
+    let { min: lo, max: hi, align: step, mode: m } = l,
+      x;
+    if (m === "histogram") [lo, hi] = l.bins[r.weighted(l.bins.map((b) => b[2]))];
+    const low = Math.ceil(lo / step) * step,
+      high = Math.floor(hi / step) * step;
+    switch (m) {
+      case "fixed":
+        return l.fixed;
+      case "uniform":
+      case "histogram":
+        return low + Math.floor(r.rand() * ((high - low) / step + 1)) * step;
+      case "empirical":
+        x = l.samples[Math.floor(r.rand() * l.samples.length)];
+        break;
+      case "sequence":
+        x = l.samples[i % l.samples.length];
+        break;
+      case "alternating":
+        return i % 2 ? high : low;
+      case "loguniform":
+        x = Math.exp(r.uniform(Math.log(lo), Math.log(hi)));
+        break;
+      case "normal":
+        x = l.center + l.sd * r.normal();
+        break;
+      case "lognormal":
+        x = l.center * Math.exp(l.sigma * r.normal());
+        break;
+      case "pareto":
+        x = lo / (1 - r.rand() * (1 - (lo / hi) ** l.alpha)) ** (1 / l.alpha);
+        break;
+      case "bimodal":
+        x = lo + (hi - lo) * (r.rand() < l.long_weight ? r.uniform(l.long_start, 1) : r.uniform(0, l.split));
+        break;
+    }
+    return Math.max(low, Math.min(high, Math.floor(x / step + 0.5) * step));
+  }
+  function sampleH(h, r, L, history, i) {
+    const m = h.mode;
+    let f;
+    switch (m) {
+      case "history":
+        return history;
+      case "fixed_q":
+        return L - h.q;
+      case "fixed":
+        f = h.fixed;
+        break;
+      case "sequence":
+        f = h.values[i % h.values.length];
+        break;
+      case "alternate":
+        f = i % 2 ? h.max : 0;
+        break;
+      case "conditional": {
+        const row = h.matrix.find((row) => row[0] === null || L <= row[0]);
+        f = r.uniform(...bands[r.weighted(row.slice(1))]);
+        break;
+      }
+      case "histogram":
+        f = r.uniform(...h.bins[r.weighted(h.bins.map((b) => b[2]))]);
+        break;
+      case "bimodal":
+        f = h.min + (h.max - h.min) * (r.rand() < h.high_weight ? r.uniform(0.8, 1) : r.uniform(0, 0.2));
+        break;
+      case "uniform":
+        f = r.uniform(h.min, h.max);
+        break;
+      default: {
+        if (m === "zero_beta" && r.rand() < h.zero) {
+          f = 0;
+          break;
+        }
+        const x = r.gamma(h.alpha),
+          y = r.gamma(h.beta);
+        f = h.min + (h.max - h.min) * (x / (x + y));
+      }
+    }
+    return Math.floor(f * L + 1e-9);
+  }
+  const id = (n) => String(n).padStart(7, "0");
+  function generate(c, limit = 100000) {
+    validate(c);
+    check(c.count <= limit, "网页预览最多 10 万条。可导出配置，用 Python 流式生成全部请求。");
+    const { length: l, hit: h, cache: k } = c;
+    const [rl, rh, rk] = [2, 3, 4].map((s) => new RNG(c.seed, s));
+    const weights = [],
+      pending = [],
+      ready = [],
+      rows = [],
+      pool = new Map();
+    let total = 0,
+      head = 0;
+    if (k.mode === "pool") for (let n = 1; n <= k.pool_size; n++) weights.push((total += n ** -k.zipf));
+    for (const raw of arrivals(c)) {
+      const i = rows.length,
+        t = Math.floor(raw * 1000 + 0.5) / 1000;
+      if ((c.count && i >= c.count) || (c.duration_s && t >= c.duration_s * 1000)) break;
+      check(i < limit, "预览超过 10 万条，请降低时长或导出配置后使用 Python");
+      let L = sampleL(l, rl, i),
+        sid = null,
+        parent = null,
+        pid = null,
+        turn = 1,
+        hist = 0;
+      if (k.mode === "session") {
+        while (head < pending.length && pending[head][0] + k.gap_ms <= t) ready.push(pending[head++]);
+        sid = i + 1;
+        if (ready.length && rk.rand() < k.reuse) {
+          const j = Math.floor(rk.rand() * ready.length);
+          [, sid, turn, hist, parent] = ready[j];
+          turn++;
+          ready[j] = ready[ready.length - 1];
+          ready.pop();
+          if (k.grow) L = Math.min(Math.floor(l.max / l.align) * l.align, hist + L);
+        }
+        if (turn < k.turns) pending.push([t, sid, turn, L, i + 1]);
+      }
+      const asked = sampleH(h, rh, L, hist, i);
+      const H = Math.floor(Math.min(asked, L - h.min_new, k.mode === "session" ? hist : L) / h.block) * h.block;
+      if (k.mode === "pool" && H) {
+        pid = 1 + bsearch(weights, rk.rand() * total);
+        pool.set(pid, Math.max(pool.get(pid) || 0, H));
+      }
+      rows.push({
+        request_id: "req_" + id(i + 1),
+        arrival_ms: t,
+        input_length: L,
+        requested_hit_length: asked,
+        target_hit_length: H,
+        target_hit_ratio: Math.floor((H / L) * 1e8 + 0.5) / 1e8,
+        prefill_length: L - H,
+        session_id: sid,
+        turn_id: sid ? turn : null,
+        parent_index: parent,
+        prefix_id: pid,
+        scenario: c.preset,
+      });
+    }
+    check(rows.length, "给定时间内没有请求，请提高 QPS、延长窗口或改变种子");
+    const stats = summarize(c, rows, pool);
+    return { rows, stats, pool };
+  }
+  function summarize(c, rows, pool) {
+    const sum = (a) => a.reduce((x, y) => x + y, 0),
+      seconds = new Map();
+    for (const r of rows) {
+      const i = Math.floor(r.arrival_ms / 1000);
+      seconds.set(i, (seconds.get(i) || 0) + 1);
+    }
+    const last = rows.at(-1).arrival_ms,
+      N = rows.length,
+      window = c.duration_s || Math.floor(last / 1000) + 1;
+    const L = rows.map((r) => r.input_length),
+      Q = rows.map((r) => r.prefill_length),
+      total = sum(L),
+      hit = total - sum(Q);
+    function quant(xs) {
+      xs.sort((a, b) => a - b);
+      return Object.fromEntries([50, 95, 99].map((p) => ["p" + p, xs[Math.ceil((N * p) / 100) - 1]]));
+    }
+    return {
+      requests: N,
+      last_arrival_ms: last,
+      window_s: window,
+      avg_qps: N / window,
+      peak_in_1s: [...seconds.values()].reduce((a, b) => Math.max(a, b), 0),
+      input_tokens: total,
+      target_hit_tokens: hit,
+      prefill_tokens: total - hit,
+      request_hit_rate: rows.filter((r) => r.target_hit_length > 0).length / N,
+      token_hit_rate: hit / total,
+      input_length: quant(L),
+      prefill_length: quant(Q),
+      prefix_count: pool.size,
+      prefix_tokens: sum([...pool.values()]),
+      seed: c.seed,
+      scenario: c.preset,
+      cache_mode: c.cache.mode,
+    };
+  }
+  function partsFor(c, row, index, live) {
+    let h = c.cache.mode === "target" ? 0 : row.target_hit_length;
+    const parts = [];
+    if (row.prefix_id) parts.push([-row.prefix_id, h]);
+    else if (row.parent_index) {
+      let rem = h;
+      for (const [src, n] of live.get(row.parent_index)) {
+        if (!rem) break;
+        parts.push([src, Math.min(n, rem)]);
+        rem -= Math.min(n, rem);
+      }
+      live.delete(row.parent_index);
+    }
+    if (row.input_length > h) parts.push([index, row.input_length - h]);
+    if (c.cache.mode === "session" && row.turn_id < c.cache.turns) live.set(index, parts);
+    return parts;
+  }
+  function tokens(c, parts) {
+    const lo = c.tokens.min,
+      span = c.tokens.max - lo + 1,
+      half = Math.floor(span / 2);
+    const base = mix(c.seed ^ 0x6a09e667),
+      out = [];
+    for (const [src, len] of parts) {
+      if (!len) continue;
+      const width = src < 0 ? half : span;
+      out.push(lo + (src < 0 ? (base - src - 1) % half : half + ((base + src - 1) % (span - half))));
+      let s = mix(base ^ src) || 1;
+      for (let j = 1; j < len; j++) {
+        s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+        // Multiply as two 16-bit limbs to preserve the integer high word for large vocabularies.
+        out.push(lo + Math.floor(((s >>> 16) * width + Math.floor(((s & 65535) * width) / 65536)) / 65536));
+      }
+    }
+    return out;
+  }
+  function* traceLines(c, data, prefixes = false) {
+    const live = new Map();
+    if (prefixes) {
+      for (const [pid, len] of [...data.pool].sort((a, b) => a[0] - b[0]))
+        yield (
+          JSON.stringify({
+            request_id: "prefix_" + id(pid),
+            arrival_ms: 0,
+            token_ids: tokens(c, [[-pid, len]]),
+          }) + "\n"
+        );
+    } else {
+      for (const [i, r] of data.rows.entries()) {
+        const { request_id, arrival_ms } = r;
+        yield (
+          JSON.stringify({ request_id, arrival_ms, token_ids: tokens(c, partsFor(c, r, i + 1, live)) }) + "\n"
+        );
+      }
+    }
+  }
+  root.Engine = { modes, configFor, validate, generate, traceLines, bands };
+})(globalThis);
+</script>
+  <script>// Small offline ZIP writer (stored entries, CRC-32). Large experiments use generate.py.
+(function (root) {
+  "use strict";
+  const encoder = new TextEncoder();
+  const names = {
+    trace: "trace.jsonl",
+    pool: "prefix_pool.jsonl",
+    meta: "trace_meta.jsonl",
+    csv: "preview.csv",
+    stats: "workload_stats.json",
+    config: "workload_config.json",
+  };
+  const lookup = Uint32Array.from({ length: 256 }, (_, i) => {
+    for (let j = 0; j < 8; j++) i = i & 1 ? (i >>> 1) ^ 0xedb88320 : i >>> 1;
+    return i >>> 0;
+  });
+  function header(fields) {
+    const bytes = new Uint8Array(fields.reduce((n, [len]) => n + len, 0)),
+      v = new DataView(bytes.buffer);
+    let p = 0;
+    for (const [len, x] of fields) {
+      v[len === 2 ? "setUint16" : "setUint32"](p, x, true);
+      p += len;
+    }
+    return bytes;
+  }
+  function pack(files) {
+    let offset = 0;
+    const local = [],
+      central = [];
+    for (const { key, parts, checksum, size } of files) {
+      const name = encoder.encode(names[key]);
+      const shared = [
+        [2, 20],
+        [2, 0],
+        [2, 0],
+        [2, 0],
+        [2, 33],
+        [4, checksum],
+        [4, size],
+        [4, size],
+        [2, name.length],
+        [2, 0],
+      ];
+      const head = header([[4, 0x04034b50], ...shared]);
+      central.push(
+        header([[4, 0x02014b50], [2, 20], ...shared, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]),
+        name,
+      );
+      local.push(head, name, ...parts);
+      offset += head.length + name.length + size;
+    }
+    const length = central.reduce((n, a) => n + a.length, 0);
+    const end = header([
+      [4, 0x06054b50],
+      [2, 0],
+      [2, 0],
+      [2, files.length],
+      [2, files.length],
+      [4, length],
+      [4, offset],
+      [2, 0],
+    ]);
+    return new Blob([...local, ...central, end], { type: "application/zip" });
+  }
+  function* lines(key, c, data) {
+    if (key === "config" || key === "stats")
+      yield JSON.stringify(key === "config" ? c : data.stats, null, 2) + "\n";
+    else if (key === "trace" || key === "pool") yield* Engine.traceLines(c, data, key === "pool");
+    else if (key === "meta") for (const row of data.rows) yield JSON.stringify(row) + "\n";
+    else {
+      yield Object.keys(data.rows[0]).join(",") + "\r\n";
+      for (const row of data.rows) yield Object.values(row).join(",") + "\r\n";
+    }
+  }
+  function save(name, blob) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  async function download(format, c, data, progress) {
+    const all = format === "zip";
+    const keys = all ? Object.keys(names) : [format];
+    if (keys.some((x) => x === "trace" || x === "pool")) {
+      const size =
+        (keys.includes("trace") ? data.stats.input_tokens : 0) +
+        (keys.includes("pool") ? data.stats.prefix_tokens : 0);
+      if (size > 16000000 || c.length.max > 1000000)
+        throw Error("数据量较大，请导出配置，用 Python 流式生成。");
+    }
+    const files = [];
+    for (const key of keys) {
+      const parts = [];
+      let size = 0,
+        crc = -1,
+        chunk = "",
+        stamp = performance.now(),
+        i = 0;
+      const flush = () => {
+        const a = encoder.encode(chunk);
+        chunk = "";
+        if (all) for (const byte of a) crc = (crc >>> 8) ^ lookup[(crc ^ byte) & 255];
+        parts.push(a);
+        size += a.length;
+      };
+      for (const line of lines(key, c, data)) {
+        chunk += line;
+        i++;
+        if (chunk.length >= 512000) flush();
+        if (performance.now() - stamp > 45) {
+          progress(names[key] + " · " + i + " 行");
+          await new Promise((r) => setTimeout(r, 0));
+          stamp = performance.now();
+        }
+      }
+      flush();
+      files.push({ key, parts, size, checksum: (crc ^ -1) >>> 0 });
+    }
+    if (all) save("workload_" + c.preset + "_" + c.seed + ".zip", pack(files));
+    else save(names[format], new Blob(files[0].parts, { type: "application/octet-stream" }));
+  }
+  root.downloadWorkload = download;
+})(globalThis);
+</script>
+  <script>(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id),
+    $$ = (s, root = document) => [...root.querySelectorAll(s)];
+  const { configFor, modes, validate, generate } = Engine;
+  const path = {
+    upload: "M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
+    download: "M12 3v13m-5-5 5 5 5-5M4 17v3h16v-3",
+    file: "M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4",
+    down: "m6 9 6 6 6-6",
+    close: "M5 5l14 14M19 5 5 19",
+    settings: "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4v4m8 2v4M8 16v4",
+    reset: "M3 10A9 9 0 1 1 6 18M3 4v6H9",
+    shuffle: "M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3",
+    info: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.2",
+    time: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 6v6l4 2",
+    tokens: "M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4",
+    power: "M13 2 4 14h7l-1 8 10-13h-8Z",
+    hit: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.1",
+    edit: "M4 5h9M4 5v15h15v-8M9 15l1-4 9-9 3 3-9 9z",
+    length: "M4 20v-5m5 5V9m6 11V4m5 16v-8",
+    pool: "M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+  };
+  const icon = (name) =>
+    `<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="${path[name]}"/></svg>`;
+  $$("[data-i]").forEach((el) => (el.outerHTML = icon(el.dataset.i)));
+  const fmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+  const n = (x) => fmt.format(x),
+    pc = (x) => (x * 100).toFixed(1) + "%";
+  const short = (x) => (x >= 1e6 ? n(x / 1e6) + "M" : x >= 1000 ? n(x / 1000) + "k" : n(x));
+  const esc = (x) =>
+    String(x).replace(
+      /[&<>"']/g,
+      (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch],
+    );
+  let c = configFor(),
+    data = null,
+    mode = "count",
+    timer,
+    noticeTimer,
+    busy = false;
+  let page = 0,
+    sortKey = "arrival_ms",
+    direction = 1;
+  const openSections = new Set(matchMedia("(max-width:760px)").matches ? [] : ["arrival", "length", "hit"]);
+  function notify(msg, delay = 4000) {
+    clearTimeout(noticeTimer);
+    $("notice").textContent = msg;
+    $("notice").hidden = false;
+    if (delay) noticeTimer = setTimeout(() => ($("notice").hidden = true), delay);
+  }
+  function get(key) {
+    const [a, b] = key.split(".");
+    return b ? c[a][b] : c[a];
+  }
+  function set(key, v) {
+    const [a, b] = key.split(".");
+    if (b) c[a][b] = v;
+    else c[a] = v;
+  }
+  function field(key, label, unit = "", step = "any") {
+    const scale = unit === "%" ? 100 : 1;
+    return `<label>${label}<span class="input"><input type="number" step="${step}" data-key="${key}" data-scale="${scale}" value="${Number((get(key) * scale).toPrecision(12))}"><small>${unit}</small></span></label>`;
+  }
+  const pair = (a, b) => '<div class="pair">' + a + b + "</div>";
+  const opt = (values, selected) =>
+    Object.entries(values)
+      .map(
+        ([key, label]) => `<option value="${key}" ${selected === key ? "selected" : ""}>${esc(label)}</option>`,
+      )
+      .join("");
+  const select = (key, label, dict) =>
+    `<label>${label}<select data-key="${key}">${opt(dict, get(key))}</select></label>`;
+  const edit = (key, label) =>
+    `<button class="edit" data-edit="${key}">${icon("edit")}${label}<span>${get(key).length} 项</span></button>`;
+  function section(id, name, ico, html) {
+    return `<details data-key="${id}" ${openSections.has(id) ? "open" : ""}><summary>${icon(ico)}${name}${icon("down")}</summary><div class="fields">${html}</div></details>`;
+  }
+  function form() {
+    const a = c.arrival,
+      l = c.length,
+      h = c.hit,
+      k = c.cache;
+    const options =
+      Object.keys(spec.presets)
+        .map(
+          (key, i) =>
+            (i === 0
+              ? '<optgroup label="业务场景">'
+              : i === 10
+                ? '</optgroup><optgroup label="调度实验">'
+                : "") + opt({ [key]: spec.presets[key].title }, c.preset),
+        )
+        .join("") + "</optgroup>";
+    $("scenario").innerHTML = `<label>场景模板<select id="preset">${options}</select></label>
+    <p>${esc(spec.presets[c.preset].description)}</p>
+    <div class="pair"><label>生成方式<select id="size"><option value="count">固定请求数</option><option value="time" ${c.duration_s ? "selected" : ""}>固定时长</option></select></label>
+    ${c.duration_s ? field("duration_s", "持续时长", "s") : field("count", "请求数量", "条", "1")}</div>
+    ${field("seed", "随机种子", "", "1")}`;
+    const ranges = pair(field("hit.min", "最低命中", "%"), field("hit.max", "最高命中", "%"));
+    const ab = pair(field("hit.alpha", "Alpha"), field("hit.beta", "Beta"));
+    let ap = select("arrival.mode", "到达模式", modes.arrival);
+    if (["constant", "poisson"].includes(a.mode)) ap += field("arrival.qps", "目标 QPS");
+    if (a.mode === "gamma") ap += pair(field("arrival.qps", "平均 QPS"), field("arrival.cv", "变异系数 CV"));
+    if (["periodic", "burst"].includes(a.mode))
+      ap +=
+        pair(field("arrival.qps", "基础 QPS"), field("arrival.peak", "峰值 QPS")) +
+        pair(
+          field("arrival.period_s", "周期", "s"),
+          a.mode === "burst" ? field("arrival.burst_s", "峰值时长", "s") : "",
+        );
+    if (a.mode === "batch")
+      ap += pair(field("arrival.batch", "每批请求", "条"), field("arrival.period_s", "批次间隔", "s"));
+    if (a.mode === "piecewise") ap += edit("arrival.segments", "编辑分段 QPS");
+    if (a.mode === "empirical") ap += edit("arrival.timestamps_ms", "编辑到达时间戳");
+    let lp =
+      select("length.mode", "长度分布", modes.length) +
+      pair(field("length.min", "最短 L"), field("length.max", "最长 L"));
+    lp +=
+      {
+        fixed: field("length.fixed", "固定长度"),
+        bimodal:
+          field("length.long_weight", "长请求占比", "%") +
+          pair(field("length.split", "短峰上界位置", "%"), field("length.long_start", "长峰下界位置", "%")) +
+          "<p>峰的位置按最短 L 到最长 L 的区间计算。</p>",
+        normal: pair(field("length.center", "均值"), field("length.sd", "标准差")),
+        lognormal: pair(field("length.center", "中位数"), field("length.sigma", "对数标准差")),
+        pareto: field("length.alpha", "形状参数 α"),
+        histogram: edit("length.bins", "编辑长度分桶"),
+        empirical: edit("length.samples", "编辑长度样本"),
+        sequence: edit("length.samples", "编辑长度序列"),
+      }[l.mode] || "";
+    lp += field("length.align", "长度对齐", "tokens");
+    let hp = select("hit.mode", "目标命中分布", modes.hit);
+    hp +=
+      {
+        fixed: field("hit.fixed", "目标命中率", "%"),
+        uniform: ranges,
+        beta: ab + ranges,
+        zero_beta: field("hit.zero", "冷请求比例", "%") + ab + ranges,
+        bimodal: field("hit.high_weight", "高命中权重", "%") + ranges,
+        conditional: edit("hit.matrix", "编辑条件概率矩阵"),
+        histogram: edit("hit.bins", "编辑命中分桶"),
+        alternate: field("hit.max", "高命中比例", "%"),
+        sequence: edit("hit.values", "编辑命中序列"),
+        fixed_q: field("hit.q", "新增 Q", "tokens"),
+      }[h.mode] || "";
+    hp += pair(field("hit.block", "Block 大小"), field("hit.min_new", "最少新增 Q"));
+    let kp = select("cache.mode", "前缀复用方式", modes.cache);
+    if (k.mode === "pool")
+      kp +=
+        pair(field("cache.pool_size", "前缀池容量"), field("cache.zipf", "Zipf 指数")) +
+        "<p>前缀按热度选取。独立导出预热请求，实际命中需要运行器支持。</p>";
+    if (k.mode === "session")
+      kp +=
+        pair(field("cache.reuse", "复用概率", "%"), field("cache.turns", "最多轮数")) +
+        field("cache.gap_ms", "同一会话最小间隔", "ms") +
+        `<label class="check"><input type="checkbox" data-key="cache.grow" ${k.grow ? "checked" : ""}>后续轮次追加输入，封顶于最长 L</label>`;
+    if (k.mode === "target")
+      kp += "<p>各请求独立生成 token。目标值只写入元数据，供支持显式命中的运行器使用。</p>";
+    $("params").innerHTML =
+      section("arrival", "请求到达", "time", ap) +
+      section("length", "输入长度 L", "length", lp) +
+      section("hit", "缓存命中 H", "hit", hp) +
+      section("cache", "前缀与会话", "pool", kp) +
+      section(
+        "tokens",
+        "Token ID 范围",
+        "tokens",
+        pair(field("tokens.min", "最小 ID"), field("tokens.max", "最大 ID")) +
+          "<p>请按实际词表调整连续 ID 范围，避开特殊 token。</p>",
+      );
+    $$("details").forEach(
+      (el) =>
+        (el.ontoggle = () =>
+          el.open ? openSections.add(el.dataset.key) : openSections.delete(el.dataset.key)),
+    );
+  }
+  function reset(name) {
+    c = configFor(name);
+    form();
+    refresh();
+  }
+  $("reset").onclick = () => reset(c.preset);
+  $("shuffle").onclick = () => {
+    c.seed = Math.floor(Math.random() * 4294967296);
+    form();
+    refresh();
+  };
+  const aside = document.querySelector("aside");
+  aside.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el.type !== "number") return;
+    set(el.dataset.key, el.value === "" ? NaN : Number(el.value) / Number(el.dataset.scale));
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 180);
+  });
+  aside.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.id === "preset") return reset(el.value);
+    if (el.id === "size") {
+      c.count = el.value === "count" ? 512 : 0;
+      c.duration_s = c.count ? 0 : 60;
+    } else if (el.tagName === "SELECT" || el.type === "checkbox") {
+      set(el.dataset.key, el.type === "checkbox" ? el.checked : el.value);
+      if (el.dataset.key === "hit.mode" && el.value === "history") c.cache.mode = "session";
+      if (el.dataset.key === "cache.mode" && c.cache.mode !== "session" && c.hit.mode === "history")
+        c.hit.mode = "conditional";
+      if (c.arrival.mode === "empirical" && c.count > c.arrival.timestamps_ms.length)
+        c.count = c.arrival.timestamps_ms.length;
+      if (
+        el.dataset.key === "length.mode" &&
+        el.value === "fixed" &&
+        (c.length.fixed < c.length.min || c.length.fixed > c.length.max)
+      )
+        c.length.fixed = Math.ceil(c.length.min / c.length.align) * c.length.align;
+    } else return;
+    form();
+    refresh();
+  });
+  $("load").onclick = () => $("local").click();
+  $("local").onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      const imported = configFor(d.preset ?? "mixed", d);
+      validate(imported);
+      c = imported;
+      form();
+      refresh();
+      notify("已导入 " + f.name);
+    } catch (error) {
+      notify("导入失败 · " + error.message);
+    }
+  };
+
+  // Row editor for conditional weights, histograms, time segments and empirical samples.
+  let editing, draft;
+  const editors = {
+    "hit.matrix": [
+      "条件概率矩阵",
+      ["L 上限", "0%", "0–50%", "50–80%", "80–95%", "95–100%"],
+      "按 L 从小到大匹配上限，每行权重自动归一化。最后一行覆盖其余长度。",
+    ],
+    "hit.bins": [
+      "命中率分桶",
+      ["下限 (%)", "上限 (%)", "权重"],
+      "设为 [0, 0] 表示冷请求。各行权重按总和归一化。",
+    ],
+    "length.bins": [
+      "长度分桶",
+      ["最短 L", "最长 L", "权重"],
+      "每个区间需在当前长度范围内，至少包含一个可对齐的 L。",
+    ],
+    "arrival.segments": [
+      "分段流量",
+      ["持续秒数", "QPS"],
+      "依次执行各段并循环，直到达到请求数或时长。QPS 可以为 0。",
+    ],
+    "length.samples": ["输入长度样本", null, "粘贴长度数组，支持逗号、空格或换行分隔。"],
+    "arrival.timestamps_ms": ["到达时间样本", null, "粘贴按时间排序的毫秒数，用空格或逗号分隔。不会循环。"],
+    "hit.values": ["目标命中率序列", null, "使用 0 到 1 的小数，逗号、空格或换行分隔。"],
+  };
+  function drawSheet() {
+    const [title, labels, desc] = editors[editing];
+    $("issue").textContent = "";
+    $("editor-title").textContent = title;
+    $("instructions").textContent = desc;
+    $("append").hidden = !labels;
+    if (!labels) {
+      $("sheet").innerHTML = '<textarea aria-label="样本序列"></textarea>';
+      $("sheet").firstChild.value = draft.join(", ");
+      return;
+    }
+    $("sheet").innerHTML =
+      "<table><thead><tr>" +
+      labels.map((s) => "<th>" + s + "</th>").join("") +
+      "<th></th></tr></thead><tbody>" +
+      draft
+        .map(
+          (r, i) =>
+            "<tr>" +
+            r
+              .map(
+                (v, j) =>
+                  "<td>" +
+                  (v === null
+                    ? "其余"
+                    : `<input type="number" step="any" aria-label="第 ${i + 1} 行 ${labels[j]}" data-row="${i}" data-col="${j}" value="${v}">`) +
+                  "</td>",
+              )
+              .join("") +
+            `<td>${r[0] !== null && draft.length > 1 ? `<button class="flat" data-delete="${i}" aria-label="删除第 ${i + 1} 行">${icon("close")}</button>` : ""}</td></tr>`,
+        )
+        .join("") +
+      "</tbody></table>";
+  }
+  aside.onclick = (e) => {
+    const el = e.target.closest("[data-edit]");
+    if (!el) return;
+    editing = el.dataset.edit;
+    draft = structuredClone(get(editing));
+    if (editing === "hit.bins")
+      draft = draft.map(([a, b, w]) => [+(100 * a).toFixed(8), +(100 * b).toFixed(8), w]);
+    drawSheet();
+    $("editor").showModal();
+  };
+  $("sheet").oninput = (e) => {
+    const { row, col } = e.target.dataset;
+    if (row != null) draft[row][col] = e.target.valueAsNumber;
+  };
+  $("sheet").onclick = (e) => {
+    const b = e.target.closest("[data-delete]");
+    if (b) {
+      draft.splice(+b.dataset.delete, 1);
+      drawSheet();
+    }
+  };
+  $("append").onclick = () => {
+    if (editing === "hit.matrix") draft.splice(-1, 0, [(draft.at(-2)?.[0] || 0) + 1024, 20, 20, 20, 20, 20]);
+    else
+      draft.push(
+        editing === "arrival.segments"
+          ? [5, 10]
+          : editing === "hit.bins"
+            ? [0, 100, 10]
+            : [c.length.min, c.length.max, 10],
+      );
+    drawSheet();
+  };
+  $("cancel").onclick = () => $("editor").close();
+  $("apply").onclick = () => {
+    const old = get(editing),
+      oldCount = c.count;
+    try {
+      let value = draft;
+      if (!editors[editing][1])
+        value = $("sheet")
+          .firstChild.value.split(/[\s,，\[\]]+/)
+          .filter(Boolean)
+          .map(Number);
+      if (editing === "hit.bins") value = draft.map(([a, b, w]) => [a / 100, b / 100, w]);
+      if (editing === "arrival.timestamps_ms" && c.count) c.count = value.length;
+      set(editing, value);
+      validate(c);
+      $("editor").close();
+      form();
+      refresh();
+    } catch (e) {
+      set(editing, old);
+      c.count = oldCount;
+      $("issue").textContent = e.message;
+    }
+  };
+
+  // Chart primitives use the same samples as the exports. Hover targets carry exact counts.
+  const colors = ["#326bf4", "#0baa9c", "#b3d2ff", "#8963eb"];
+  const text = (x, y, s, align = "end") => `<text x="${x}" y="${y}" text-anchor="${align}">${s}</text>`;
+  const line = (x, y, x1, y1) => `<path class="grid" d="M${x} ${y}L${x1} ${y1}"/>`;
+  const rect = (x, y, w, h, color, rad = 2) =>
+    `<rect x="${x}" y="${y}" width="${Math.max(0, w)}" height="${Math.max(0, h)}" rx="${rad}" fill="${color}"/>`;
+  const box = (x, y, w, h, desc) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="hover" data-tip="${esc(desc)}"/>`;
+  function svg(id, w, h, content, label) {
+    $(id).innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}">${content}</svg>`;
+  }
+  const width = (id) => Math.max(260, $(id).clientWidth);
+  function nice(x) {
+    const power = 10 ** Math.floor(Math.log10(Math.max(1, x)));
+    return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((i) => i * power >= x) * power;
+  }
+  const max = (xs) => xs.reduce((v, x) => Math.max(v, x), 0);
+  const secs = (x) => +x.toFixed(3) + "s";
+  function traffic() {
+    const w = width("traffic"),
+      left = 58,
+      right = w - 12,
+      H = 242,
+      window = data.stats.window_s;
+    const few = w < 500;
+    const wanted = $("resolution").value === "auto" ? window / (few ? 26 : 65) : Number($("resolution").value);
+    const targetBin = Number($("resolution").value);
+    const unit = Math.max(
+      targetBin ||
+        [
+          0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800,
+          3600,
+        ].find((x) => x >= wanted) ||
+        Math.ceil(wanted),
+      Math.ceil((window / Math.max(w, 1)) * 1000) / 1000,
+    );
+    if (targetBin && unit > targetBin) {
+      $("resolution").value = "auto";
+      notify("当前粒度太细，已按图宽自动分桶。");
+      return traffic();
+    }
+    const total = Math.ceil(window / unit - 1e-10) || 1;
+    const bins = Array.from({ length: total }, () => [0, 0, 0]);
+    for (const r of data.rows) {
+      const cell = bins[Math.min(total - 1, Math.floor(r.arrival_ms / (unit * 1000) + 1e-10))];
+      cell[0]++;
+      cell[1] += r.prefill_length;
+      cell[2] += r.target_hit_length;
+    }
+    const dx = (right - left) / total,
+      bar = Math.min(30, Math.max(0.7, dx * 0.73)),
+      peak = nice(max(bins.map((r) => r[0]))),
+      top = nice(max(bins.map((r) => r[1] + r[2])));
+    let s = "";
+    for (const [label, y, base, high] of [
+      [`请求 / ${secs(unit)}`, 15, 102, peak],
+      ["Tokens", 131, 218, top],
+    ]) {
+      s += text(2, y, label, "start");
+      for (let i = 0; i <= 2; i++)
+        s +=
+          line(left, base - 37 * i, right, base - 37 * i) +
+          text(left - 10, base - 37 * i + 4, short((high * i) / 2));
+    }
+    let points = [];
+    bins.forEach(([count, q, h], i) => {
+      const x = left + dx * (i + 0.5),
+        y = 102 - (count / peak) * 74;
+      points.push([x, y]);
+      const qh = (q / top) * 74,
+        hh = (h / top) * 74;
+      s +=
+        rect(x - bar / 2, 218 - qh - hh, bar, hh, colors[2], 1.4) +
+        rect(x - bar / 2, 218 - qh, bar, qh, colors[1], 1);
+    });
+    const d = points.map(([x, y]) => x + " " + y).join("L");
+    s += `<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#4286ff" stop-opacity=".25"/><stop offset="1" stop-color="#4286ff" stop-opacity=".02"/></linearGradient></defs>
+    <path d="M${points[0][0]} 102L${d}L${points.at(-1)[0]} 102Z" fill="url(#fade)"/>
+    <path d="M${d}" fill="none" stroke="${colors[0]}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    const tick = Math.max(1, Math.ceil(total / Math.floor((right - left) / 65)));
+    bins.forEach(([count, q, h], i) => {
+      const [x, y] = points[i];
+      if (dx > 9) s += `<circle cx="${x}" cy="${y}" r="2.5" fill="${colors[0]}" stroke="white"/>`;
+      if (i % tick === 0 && i < total - tick * 0.55) s += text(left + i * dx, 237, secs(i * unit), "middle");
+      s += box(
+        left + i * dx,
+        17,
+        dx,
+        203,
+        `${secs(i * unit)} – ${secs(Math.min(window, (i + 1) * unit))}\n${n(count)} 请求 · ${n(q + h)} tokens\n新增 ${n(q)} · 目标命中 ${n(h)}`,
+      );
+    });
+    s += text(right, 237, secs(window));
+    svg("traffic", w, H, s, "每桶请求数与新增、目标命中 token 堆叠图");
+  }
+  function bars(el, values, labels, descriptions, color) {
+    const w = width(el),
+      h = 182,
+      bottom = 150,
+      top = 16,
+      left = 42,
+      dx = (w - left - 6) / values.length,
+      bw = Math.min(46, dx * 0.65);
+    const peak = Math.max(3, nice(max(values)));
+    let s = "";
+    for (let j = 0; j < 4; j++) {
+      const y = bottom - (j * (bottom - top)) / 3;
+      s += line(left, y, w - 6, y) + text(left - 7, y + 4, short(Math.round((j * peak) / 3)));
+    }
+    values.forEach((v, i) => {
+      const size = ((bottom - top) * v) / peak,
+        x = left + dx * (i + 0.5);
+      s += rect(x - bw / 2, bottom - size, bw, size, Array.isArray(color) ? color[i] : color, 3);
+      if (dx > 38 || i % 2 === 0) s += text(x, bottom + 20, labels[i], "middle");
+      s += box(x - dx / 2, 4, dx, bottom, descriptions[i]);
+    });
+    svg(el, w, h, s, el === "lhist" ? "不同长度上限的请求或 token 分布" : "目标命中率分布");
+  }
+  function heatAndDistributions() {
+    const { rows, stats: st } = data;
+    const high = Math.max(128, c.length.max);
+    const cap = Math.ceil(Math.log2(high));
+    const limits = Array.from(
+      { length: Math.min(8, cap + 1) },
+      (_, i) => 2 ** (cap - Math.min(8, cap + 1) + 1 + i),
+    );
+    const Ls = limits.map(() => 0),
+      Ts = limits.map(() => 0),
+      hits = [0, 0, 0, 0, 0, 0],
+      matrix = limits.map(() => [0, 0, 0, 0, 0, 0]);
+    const hitlabels = ["0%", "≤20%", "≤40%", "≤60%", "≤80%", "≤100%"];
+    const ls = limits.map((v) => (v >= 1024 ? v / 1024 + "K" : String(v)));
+    for (const r of rows) {
+      const i = limits.findIndex((x) => r.input_length <= x),
+        j = Math.ceil((5 * r.target_hit_length) / r.input_length);
+      Ls[i]++;
+      Ts[i] += r.input_length;
+      hits[j]++;
+      matrix[i][j]++;
+    }
+    const bin = (i) => (i ? n(limits[i - 1] + 1) : "1") + " – " + n(limits[i]);
+    const hitbin = (j) => (j ? "(" + (j - 1) * 20 + "%, " + j * 20 + "%]" : "0%");
+    bars(
+      "lhist",
+      mode === "count" ? Ls : Ts,
+      ls,
+      Ls.map(
+        (x, i) =>
+          `L ${bin(i)}\n${n(x)} 请求 · ${pc(x / rows.length)}\n${n(Ts[i])} tok · ${pc(Ts[i] / st.input_tokens)}`,
+      ),
+      colors[0],
+    );
+    bars(
+      "hhist",
+      hits,
+      hitlabels,
+      hits.map((v, j) => `命中率 ${hitbin(j)}\n${n(v)} 请求 · ${pc(v / rows.length)}`),
+      ["#a0aec4", ...Array(5).fill(colors[1])],
+    );
+    $("cold").textContent = "零命中 " + pc(hits[0] / rows.length);
+    $("lstats").innerHTML = ["p50", "p95", "p99"]
+      .map((k) => `<span>${k.toUpperCase()} <b>${n(st.input_length[k])}</b></span>`)
+      .join("");
+    $("hstats").innerHTML =
+      `<span>命中请求占比 <b>${pc(st.request_hit_rate)}</b></span><span>命中 Token 占比 <b>${pc(st.token_hit_rate)}</b></span>`;
+    const peak = max(matrix.flat());
+    $("matrix").innerHTML =
+      "<span>L ≤</span>" +
+      hitlabels.map((v) => "<span>" + v + "</span>").join("") +
+      matrix
+        .map(
+          (row, i) =>
+            "<span>" +
+            ls[i] +
+            "</span>" +
+            row
+              .map((v, j) => {
+                const f = Math.sqrt(v / peak);
+                return `<b style="background:rgba(43,101,241,${0.04 + 0.96 * f});color:${f > 0.58 ? "white" : v ? "#184492" : "#8696af"}" data-tip="L ${bin(i)} · ${hitbin(j)}&#10;${v} 请求">${v || "·"}</b>`;
+              })
+              .join(""),
+        )
+        .join("");
+  }
+  function scatter() {
+    const w = width("scatter"),
+      h = 250,
+      left = 51,
+      bottom = 221,
+      end = w - 12,
+      maxL = nice(max(data.rows.map((r) => r.input_length))),
+      duration = data.stats.window_s;
+    let s = text(5, 16, "L", "start");
+    for (let i = 0; i <= 4; i++)
+      s +=
+        line(left, bottom - i * 50, end, bottom - i * 50) +
+        text(left - 8, bottom - i * 50 + 4, short((maxL * i) / 4));
+    for (let i = 0; i <= 4; i++)
+      s += text(left + ((end - left) * i) / 4, 243, secs((duration * i) / 4), i === 4 ? "end" : "middle");
+    const stride = Math.ceil(data.rows.length / 2400);
+    for (let i = 0; i < data.rows.length; i += stride) {
+      const r = data.rows[i],
+        x = left + (r.arrival_ms / 1000 / duration) * (end - left),
+        y = bottom - (200 * r.input_length) / maxL,
+        f = r.target_hit_ratio;
+      s += `<circle cx="${x}" cy="${y}" r="3.1" fill="rgb(${Math.round(57 - 50 * f)},${Math.round(102 + 67 * f)},${Math.round(247 - 108 * f)})" fill-opacity=".69" data-tip="${r.request_id} · ${n(r.arrival_ms)} ms&#10;L ${n(r.input_length)} · H ${n(r.target_hit_length)} · Q ${n(r.prefill_length)}"/>`;
+    }
+    if (stride > 1) s += text(end, 12, "每 " + stride + " 条抽样 1 条");
+    svg("scatter", w, h, s, "按到达时间排列的输入长度散点");
+  }
+  function charts() {
+    if (!data) return;
+    traffic();
+    heatAndDistributions();
+    scatter();
+  }
+  $("resolution").onchange = () => data && traffic();
+  $("lenView").onclick = (e) => {
+    if (!e.target.dataset.v) return;
+    mode = e.target.dataset.v;
+    $$("button", $("lenView")).forEach((b) => b.classList.toggle("on", b.dataset.v === mode));
+    if (data) heatAndDistributions();
+  };
+  let previousWidth = 0;
+  new ResizeObserver((entries) => {
+    const w = entries[0].contentRect.width;
+    if (w !== previousWidth) {
+      previousWidth = w;
+      charts();
+    }
+  }).observe($("preview"));
+  document.addEventListener("pointermove", (e) => {
+    const el = e.target.closest("[data-tip]"),
+      tip = $("tooltip");
+    if (!el) {
+      tip.hidden = true;
+      return;
+    }
+    tip.hidden = false;
+    tip.textContent = el.dataset.tip;
+    tip.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 10)) + "px";
+    tip.style.top = Math.max(5, Math.min(e.clientY + 10, innerHeight - tip.offsetHeight - 8)) + "px";
+  });
+  window.addEventListener("scroll", () => ($("tooltip").hidden = true), true);
+
+  const columns = {
+    request_id: "请求 ID",
+    arrival_ms: "到达 ms",
+    input_length: "输入 L",
+    target_hit_length: "目标 H",
+    prefill_length: "新增 Q",
+    target_hit_ratio: "命中率",
+    prefix_id: "前缀",
+    session_id: "会话",
+    turn_id: "轮次",
+  };
+  function table() {
+    if (!data) return;
+    const filter = $("query").value.trim().toLowerCase();
+    const rows = data.rows.filter((r) => r.request_id.includes(filter));
+    rows.sort(
+      (a, b) =>
+        direction *
+        (sortKey === "request_id" ? a.request_id.localeCompare(b.request_id) : a[sortKey] - b[sortKey]),
+    );
+    const pages = Math.max(1, Math.ceil(rows.length / 12));
+    page = Math.max(0, Math.min(page, pages - 1));
+    $("found").textContent = n(rows.length) + " 条";
+    $("cols").innerHTML =
+      "<tr>" +
+      Object.entries(columns)
+        .map(
+          ([key, label]) =>
+            `<th><button data-sort="${key}">${label}${sortKey === key ? (direction === 1 ? " ↑" : " ↓") : ""}</button></th>`,
+        )
+        .join("") +
+      "</tr>";
+    $("rows").innerHTML =
+      rows
+        .slice(page * 12, page * 12 + 12)
+        .map(
+          (r) =>
+            "<tr>" +
+            Object.keys(columns)
+              .map(
+                (k) =>
+                  "<td>" +
+                  (r[k] == null
+                    ? "—"
+                    : k === "request_id"
+                      ? r[k]
+                      : k === "target_hit_ratio"
+                        ? pc(r[k])
+                        : k === "arrival_ms"
+                          ? r[k].toFixed(3)
+                          : n(r[k])) +
+                  "</td>",
+              )
+              .join("") +
+            "</tr>",
+        )
+        .join("") || '<tr><td colspan="9">没有匹配的请求</td></tr>';
+    $("prev").disabled = !page;
+    $("next").disabled = page >= pages - 1;
+    $("page").textContent = page + 1 + " / " + pages;
+  }
+  $("prev").onclick = () => {
+    page--;
+    table();
+  };
+  $("next").onclick = () => {
+    page++;
+    table();
+  };
+  $("query").oninput = () => {
+    page = 0;
+    table();
+  };
+  $("cols").onclick = (e) => {
+    const key = e.target.dataset.sort;
+    if (!key) return;
+    direction = sortKey === key ? -direction : 1;
+    sortKey = key;
+    page = 0;
+    table();
+  };
+  function refresh() {
+    clearTimeout(timer);
+    timer = null;
+    try {
+      data = generate(c);
+      page = 0;
+      const { stats: s } = data;
+      $("warning").hidden = true;
+      $("output").hidden = false;
+      $("status").textContent = n(s.requests) + " 条请求 · " + n(s.window_s) + " s";
+      const items = [
+        ["time", "平均 QPS", n(s.avg_qps), "单秒峰值 " + n(s.peak_in_1s) + " 条"],
+        ["tokens", "输入 Tokens", n(s.input_tokens), "L 中位数 " + n(s.input_length.p50)],
+        ["power", "目标新增 Tokens", n(s.prefill_tokens), "Q 中位数 " + n(s.prefill_length.p50)],
+        ["hit", "Token 命中率", pc(s.token_hit_rate), "目标命中 " + n(s.target_hit_tokens)],
+      ];
+      $("metrics").innerHTML = items
+        .map(
+          ([ico, label, value, sub]) =>
+            `<div class="card"><span>${icon(ico)}${label}</span><strong>${value}</strong><small>${sub}</small></div>`,
+        )
+        .join("");
+      const capped = data.rows.filter((r) => r.requested_hit_length !== r.target_hit_length).length;
+      const large = s.input_tokens + s.prefix_tokens > 16000000 || c.length.max > 1000000;
+      const overLimit = data.rows.filter((r) => r.input_length > 16384).length;
+      $("note").innerHTML =
+        icon("info") +
+        `<div><b>${modes.cache[c.cache.mode]}</b>　${c.cache.mode === "pool" ? "使用 " + s.prefix_count + " 个前缀，另附 " + n(s.prefix_tokens) + " 个预热 token。" : c.cache.mode === "session" ? "同一会话复用前一轮的实际输入前缀，首轮冷启动。" : "目标命中仅写入元数据，独立 token 不提供指定前缀。"}${n(capped)} 条请求经过块对齐或可用历史限制。命中率是目标值，实际结果以运行器统计为准。${overLimit ? "<br><b>长度提醒</b>　" + n(overLimit) + " 条超过参考实验 v2 的 max_length 16,384，请核对本次运行器上限。" : ""}${large ? "<br>数据量较大，请导出配置并使用 Python 流式生成。" : ""}</div>`;
+      charts();
+      table();
+    } catch (e) {
+      data = null;
+      $("output").hidden = true;
+      $("warning").hidden = false;
+      $("status").textContent = "预览暂停";
+      $("warning").textContent = e.message;
+    }
+  }
+  function menu(on) {
+    $("menu").hidden = !on;
+    $("more").setAttribute("aria-expanded", on);
+  }
+  $("more").onclick = () => menu($("menu").hidden);
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".split")) menu(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      menu(false);
+      $("notice").hidden = true;
+    }
+  });
+  async function download(key) {
+    menu(false);
+    if (busy) return;
+    if (timer) refresh();
+    try {
+      validate(c);
+      if (key !== "config" && !data) throw Error($("warning").textContent);
+      busy = true;
+      $("zip").disabled = true;
+      notify("正在准备本地文件…", 0);
+      await downloadWorkload(key, structuredClone(c), data, (msg) => notify("正在生成 " + msg, 0));
+      notify("文件已生成，请查看浏览器下载列表。");
+    } catch (e) {
+      notify(e.message, 6000);
+    } finally {
+      busy = false;
+      $("zip").disabled = false;
+    }
+  }
+  $("config").onclick = () => download("config");
+  $("zip").onclick = () => download("zip");
+  $$("[data-export]").forEach((b) => (b.onclick = () => download(b.dataset.export)));
+  form();
+  refresh();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>DCP Workload · 请求负载生成器</title>
+  <link rel="icon" href="data:,">
+  <style>/*__CSS__*/</style>
+</head>
+<body>
+  <header><div class="wrap top">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#173eb5" d="m2 25 16-8 16 8-16 8z"/><path fill="#fff" d="m2 19 16-8 16 8-16 8.6z"/><path fill="#3066fc" d="m2 17.5 16-8 16 8-16 8.2z"/><path fill="#fff" d="m2 11.5 16-8 16 8-16 8.6z"/><path fill="#6693ff" d="m2 10 16-8 16 8-16 8.2z"/><path fill="#275eef" d="m2 10 16-8v16.2z"/></svg>
+      <h1>DCP Workload</h1><span>请求负载生成器</span>
+    </div>
+    <div class="actions">
+      <button id="load"><i data-i="upload"></i>导入配置</button>
+      <input id="local" type="file" accept=".json,application/json" hidden>
+      <button id="config"><i data-i="file"></i>导出配置</button>
+      <div class="split">
+        <button id="zip"><i data-i="download"></i>下载数据集</button>
+        <button id="more" aria-label="更多下载格式" aria-controls="menu" aria-expanded="false"><i data-i="down"></i></button>
+        <div id="menu" hidden>
+          <button data-export="trace">请求流 <b>trace.jsonl</b></button>
+          <button data-export="meta">请求元数据 <b>trace_meta.jsonl</b></button>
+          <button data-export="csv">请求明细表 <b>preview.csv</b></button>
+          <button data-export="stats">统计摘要 <b>workload_stats.json</b></button>
+          <button data-export="pool">前缀预热 <b>prefix_pool.jsonl</b></button>
+        </div>
+      </div>
+    </div>
+  </div></header>
+  <main class="wrap">
+    <aside class="card">
+      <div class="title"><h2><i data-i="settings"></i>负载配置</h2><button id="reset" class="flat"><i data-i="reset"></i>重置</button></div>
+      <div id="scenario"></div>
+      <div id="params"></div>
+      <div class="sidebar-foot"><i data-i="info"></i><div>合成场景仅用于压测。配置、请求和 token 全部在本地生成。</div></div>
+    </aside>
+    <section id="preview">
+      <div class="title preview-title"><h2>负载预览</h2><span class="status" id="status">本地生成</span>
+        <button id="shuffle"><i data-i="shuffle"></i>更换种子</button></div>
+      <div id="warning" role="alert" hidden></div>
+      <div id="output">
+        <div class="metrics" id="metrics"></div>
+        <section class="card series">
+          <div class="title"><h3>流量与计算负载</h3><div class="legend"><span>到达请求</span><span>新增 Q</span><span>目标命中 H</span></div>
+          <select id="resolution" aria-label="时间粒度"><option value="auto">自动分桶</option><option value="0.1">100 ms</option><option value="1">1 秒</option><option value="5">5 秒</option><option value="10">10 秒</option></select></div>
+          <div class="chart" id="traffic"></div>
+        </section>
+        <div class="two">
+          <section class="card">
+            <div class="title"><h3>输入长度分布 <span>L 上限</span></h3><div class="seg" id="lenView"><button data-v="count" class="on">请求数</button><button data-v="tokens">Tokens</button></div></div>
+            <div class="chart" id="lhist"></div>
+            <div class="foot" id="lstats"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>目标命中率分布</h3><span class="side" id="cold"></span></div>
+            <div class="chart" id="hhist"></div>
+            <div class="foot" id="hstats"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>长度 × 目标命中率</h3><span class="side">请求数</span></div>
+            <div id="matrix"></div>
+          </section>
+          <section class="card">
+            <div class="title"><h3>请求到达散点</h3><span class="side">命中率 0% <i class="gradient"></i> 100%</span></div>
+            <div class="chart" id="scatter"></div>
+          </section>
+        </div>
+        <div class="note" id="note"></div>
+        <section class="card records">
+          <div class="title"><h3>请求明细</h3><span class="side" id="found"></span><input type="search" id="query" placeholder="搜索请求 ID" aria-label="搜索请求 ID"><button data-export="csv" class="flat"><i data-i="download"></i>CSV</button></div>
+          <div class="scroll"><table><thead id="cols"></thead><tbody id="rows"></tbody></table></div>
+          <div class="pages"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+        </section>
+      </div>
+    </section>
+  </main>
+  <div id="tooltip" hidden></div>
+  <div id="notice" role="status" hidden></div>
+  <dialog id="editor">
+    <div class="title"><h2 id="editor-title"></h2><button class="flat" id="cancel" aria-label="关闭"><i data-i="close"></i></button></div>
+    <p id="instructions"></p>
+    <div class="scroll"><div id="sheet"></div></div>
+    <div id="issue"></div>
+    <div class="actions"><button id="append">添加一行</button><button id="apply">应用设置</button></div>
+  </dialog>
+  <script>globalThis.spec=/*__PRESETS__*/;</script>
+  <script>/*__ENGINE__*/</script>
+  <script>/*__EXPORT__*/</script>
+  <script>/*__APP__*/</script>
+</body>
+</html>

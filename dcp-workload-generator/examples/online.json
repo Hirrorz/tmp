@@ -1,0 +1,18 @@
+{
+  "preset": "mixed",
+  "seed": 20261226,
+  "duration_s": 60,
+  "arrival": {
+    "mode": "piecewise",
+    "segments": [[10,2], [10,8], [10,30], [10,15], [10,5], [10,1]]
+  },
+  "length": {
+    "mode": "histogram", "min": 128, "max": 16384, "align": 128,
+    "bins": [[128,512,15], [513,2048,30], [2049,4096,20], [4097,8192,20], [8193,16384,15]]
+  },
+  "hit": {
+    "mode": "conditional", "block": 128, "min_new": 1,
+    "matrix": [[2048,70,20,5,5,0], [8192,40,20,20,15,5], [null,20,15,20,30,15]]
+  },
+  "cache": {"mode":"pool", "pool_size":24, "zipf":1.25}
+}

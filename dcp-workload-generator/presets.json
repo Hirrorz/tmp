@@ -1,0 +1,504 @@
+{
+  "defaults": {
+    "version": 1,
+    "preset": "mixed",
+    "seed": 42,
+    "count": 512,
+    "duration_s": 0,
+    "arrival": {
+      "mode": "gamma",
+      "qps": 12,
+      "cv": 1.35,
+      "peak": 48,
+      "period_s": 12,
+      "burst_s": 2,
+      "batch": 32,
+      "segments": [
+        [
+          10,
+          2
+        ],
+        [
+          10,
+          8
+        ],
+        [
+          10,
+          30
+        ],
+        [
+          10,
+          15
+        ],
+        [
+          10,
+          5
+        ],
+        [
+          10,
+          1
+        ]
+      ],
+      "timestamps_ms": [
+        0,
+        42,
+        220,
+        590,
+        650,
+        1050,
+        2430
+      ]
+    },
+    "length": {
+      "mode": "bimodal",
+      "min": 128,
+      "max": 16384,
+      "align": 128,
+      "fixed": 2048,
+      "center": 2048,
+      "sd": 1024,
+      "sigma": 1.05,
+      "alpha": 1.35,
+      "long_weight": 0.19,
+      "split": 0.17,
+      "bins": [
+        [
+          128,
+          512,
+          15
+        ],
+        [
+          513,
+          2048,
+          30
+        ],
+        [
+          2049,
+          4096,
+          20
+        ],
+        [
+          4097,
+          8192,
+          20
+        ],
+        [
+          8193,
+          16384,
+          15
+        ]
+      ],
+      "samples": [
+        128,
+        256,
+        320,
+        512,
+        768,
+        1024,
+        2048,
+        8192
+      ],
+      "long_start": 0.52
+    },
+    "hit": {
+      "mode": "conditional",
+      "min": 0,
+      "max": 0.99,
+      "fixed": 0.5,
+      "alpha": 4,
+      "beta": 1.7,
+      "zero": 0.35,
+      "high_weight": 0.6,
+      "block": 128,
+      "min_new": 1,
+      "bins": [
+        [
+          0,
+          0,
+          30
+        ],
+        [
+          0.01,
+          0.25,
+          10
+        ],
+        [
+          0.25,
+          0.5,
+          10
+        ],
+        [
+          0.5,
+          0.75,
+          15
+        ],
+        [
+          0.75,
+          0.9,
+          20
+        ],
+        [
+          0.9,
+          0.99,
+          15
+        ]
+      ],
+      "matrix": [
+        [
+          2048,
+          70,
+          20,
+          5,
+          5,
+          0
+        ],
+        [
+          8192,
+          40,
+          20,
+          20,
+          15,
+          5
+        ],
+        [
+          32768,
+          20,
+          15,
+          20,
+          30,
+          15
+        ],
+        [
+          65536,
+          10,
+          10,
+          15,
+          40,
+          25
+        ],
+        [
+          null,
+          5,
+          5,
+          10,
+          35,
+          45
+        ]
+      ],
+      "q": 2048,
+      "values": [
+        0,
+        0.5,
+        0.75,
+        0.875,
+        0.9375
+      ]
+    },
+    "cache": {
+      "mode": "pool",
+      "pool_size": 16,
+      "zipf": 1.15,
+      "reuse": 0.82,
+      "gap_ms": 1200,
+      "turns": 8,
+      "grow": true
+    },
+    "tokens": {
+      "min": 1000,
+      "max": 30000
+    }
+  },
+  "presets": {
+    "mixed": {
+      "title": "长短混合",
+      "description": "双峰长度，短请求偏冷，长请求更常复用前缀。"
+    },
+    "chat": {
+      "title": "日常对话",
+      "description": "短输入居多，穿插少量高命中请求。",
+      "arrival": {
+        "mode": "poisson",
+        "qps": 18
+      },
+      "length": {
+        "mode": "lognormal",
+        "max": 8192,
+        "center": 896,
+        "sigma": 0.94
+      },
+      "hit": {
+        "mode": "zero_beta",
+        "zero": 0.65,
+        "alpha": 2,
+        "beta": 3
+      }
+    },
+    "session": {
+      "title": "多轮会话",
+      "description": "首轮冷启动，后续轮次追加上下文并复用前一轮输入。",
+      "arrival": {
+        "mode": "poisson",
+        "qps": 9
+      },
+      "length": {
+        "mode": "lognormal",
+        "max": 32768,
+        "center": 1050,
+        "sigma": 0.84
+      },
+      "hit": {
+        "mode": "history"
+      },
+      "cache": {
+        "mode": "session"
+      }
+    },
+    "agent": {
+      "title": "Coding Agent",
+      "description": "成批到达的长上下文，多轮复用，偶尔重开会话。",
+      "count": 180,
+      "arrival": {
+        "mode": "burst",
+        "qps": 2,
+        "peak": 14
+      },
+      "length": {
+        "mode": "lognormal",
+        "min": 4096,
+        "max": 131072,
+        "center": 12500
+      },
+      "hit": {
+        "mode": "zero_beta",
+        "zero": 0.1,
+        "alpha": 12,
+        "beta": 1.3
+      },
+      "cache": {
+        "mode": "session",
+        "reuse": 0.9,
+        "gap_ms": 900
+      }
+    },
+    "rag": {
+      "title": "RAG 检索",
+      "description": "重复的系统前缀与不同检索材料组合。",
+      "arrival": {
+        "mode": "poisson",
+        "qps": 10
+      },
+      "length": {
+        "mode": "lognormal",
+        "min": 2048,
+        "max": 32768,
+        "center": 6100,
+        "sigma": 0.7
+      },
+      "hit": {
+        "mode": "beta",
+        "alpha": 2,
+        "beta": 5
+      },
+      "cache": {
+        "pool_size": 8
+      }
+    },
+    "document": {
+      "title": "长文档分析",
+      "description": "长尾输入，低命中，检验长上下文压力。",
+      "count": 100,
+      "arrival": {
+        "mode": "gamma",
+        "qps": 2,
+        "cv": 1.1
+      },
+      "length": {
+        "mode": "loguniform",
+        "min": 16384,
+        "max": 131072
+      },
+      "hit": {
+        "mode": "zero_beta",
+        "zero": 0.8,
+        "alpha": 1,
+        "beta": 6
+      }
+    },
+    "hot": {
+      "title": "热点前缀",
+      "description": "共享少数高频前缀，按 Zipf 权重挑选。",
+      "count": 256,
+      "length": {
+        "mode": "loguniform",
+        "min": 4096,
+        "max": 65536
+      },
+      "hit": {
+        "mode": "beta",
+        "alpha": 9,
+        "beta": 1.6
+      },
+      "cache": {
+        "pool_size": 48,
+        "zipf": 1.8
+      }
+    },
+    "tide": {
+      "title": "潮汐流量",
+      "description": "60 秒内依次升压、触顶、回落，观察队列恢复。",
+      "duration_s": 60,
+      "count": 0,
+      "arrival": {
+        "mode": "piecewise"
+      },
+      "length": {
+        "mode": "pareto",
+        "min": 512,
+        "max": 65536,
+        "alpha": 1.05
+      }
+    },
+    "batch": {
+      "title": "离线批量",
+      "description": "每 3 秒同时到达 32 条冷请求。",
+      "arrival": {
+        "mode": "batch",
+        "period_s": 3
+      },
+      "length": {
+        "mode": "histogram"
+      },
+      "hit": {
+        "mode": "fixed",
+        "fixed": 0
+      }
+    },
+    "stress": {
+      "title": "极端压力",
+      "description": "长短交替，每隔一段时间出现流量尖峰。",
+      "count": 96,
+      "arrival": {
+        "mode": "burst",
+        "qps": 4,
+        "peak": 24,
+        "period_s": 8,
+        "burst_s": 1
+      },
+      "length": {
+        "mode": "alternating",
+        "max": 131072
+      },
+      "hit": {
+        "mode": "alternate"
+      }
+    },
+    "same_l": {
+      "title": "等 L 变命中",
+      "description": "固定 32K，依次改变目标前缀长度。",
+      "count": 125,
+      "length": {
+        "mode": "fixed",
+        "fixed": 32768,
+        "max": 32768
+      },
+      "hit": {
+        "mode": "sequence",
+        "values": [
+          0,
+          0.5,
+          0.75,
+          0.875,
+          0.9375
+        ]
+      }
+    },
+    "same_q": {
+      "title": "等 Q 变历史",
+      "description": "每条目标新增 2K，仅改变历史长度。",
+      "count": 100,
+      "length": {
+        "mode": "sequence",
+        "min": 2048,
+        "max": 131072,
+        "samples": [
+          2048,
+          10240,
+          32768,
+          65536,
+          131072
+        ]
+      },
+      "hit": {
+        "mode": "fixed_q",
+        "q": 2048
+      }
+    },
+    "cv": {
+      "title": "突发度对照",
+      "description": "固定长度、命中与种子，调整 CV 并比较到达时间。",
+      "arrival": {
+        "mode": "gamma",
+        "cv": 2
+      },
+      "length": {
+        "mode": "fixed",
+        "fixed": 4096
+      },
+      "hit": {
+        "mode": "fixed",
+        "fixed": 0.5
+      }
+    },
+    "hol": {
+      "title": "队头阻塞",
+      "description": "约 95% 短请求和 5% 极长冷请求。",
+      "count": 384,
+      "length": {
+        "mode": "histogram",
+        "max": 131072,
+        "bins": [
+          [
+            512,
+            2048,
+            95
+          ],
+          [
+            65536,
+            131072,
+            5
+          ]
+        ]
+      },
+      "hit": {
+        "mode": "fixed",
+        "fixed": 0
+      }
+    },
+    "oscillation": {
+      "title": "阈值震荡",
+      "description": "循环输入临界长度，检查 CP 决策的稳定性。",
+      "arrival": {
+        "mode": "constant",
+        "qps": 15
+      },
+      "length": {
+        "mode": "sequence",
+        "min": 1,
+        "align": 1,
+        "samples": [
+          1000,
+          1050,
+          1270,
+          1290,
+          1500,
+          1550,
+          1010
+        ]
+      },
+      "hit": {
+        "mode": "fixed",
+        "fixed": 0
+      }
+    }
+  }
+}
