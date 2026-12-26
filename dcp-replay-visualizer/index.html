@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynamic CP 五策略同步回放</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="aurora aurora-a"></div>
+  <div class="aurora aurora-b"></div>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand-row">
+        <div class="brand">
+          <div class="logo">CP</div>
+          <div>
+            <h1>Dynamic CP 五策略同步回放</h1>
+            <div class="subtitle" id="datasetLabel">正在加载数据…</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button class="btn btn-ghost" id="btnLoadFiles" title="选择 trace JSONL 以及 5 份 replay JSONL">载入本地 JSONL</button>
+          <button class="btn btn-ghost" id="btnDefaultData" title="恢复预置的 v2 并发实验数据">恢复默认 v2 数据</button>
+          <input type="file" id="fileInput" multiple accept=".jsonl,.json,.txt" hidden>
+        </div>
+      </div>
+
+      <div class="control-row">
+        <div class="transport">
+          <button class="btn btn-play" id="btnPlay"><span id="playIcon">▶</span><span id="playLabel">播放</span></button>
+          <button class="btn btn-ghost" id="btnPrev" title="上一个 epoch">◀ 上一步</button>
+          <button class="btn btn-ghost" id="btnNext" title="下一个 epoch">下一步 ▶</button>
+          <button class="btn btn-ghost" id="btnReset" title="回到 t=0">⟲ 重置</button>
+          <label class="speed-wrap">
+            <span>速度</span>
+            <select id="speedSelect" class="select">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="4">4x</option>
+            </select>
+          </label>
+        </div>
+        <div class="time-display">
+          <div class="time-main" id="globalTimeLabel">t = 0.000 s</div>
+          <div class="time-sub"><span id="globalPercent">0.0%</span> · 总时长 <span id="globalTotalLabel">0.000 s</span></div>
+        </div>
+      </div>
+
+      <div class="slider-wrap">
+        <input type="range" id="globalSlider" class="slider" min="0" max="1" step="0.001" value="0" aria-label="全局逻辑时间">
+        <div class="slider-scale">
+          <span>0s</span><span id="sliderMid">—</span><span id="sliderEnd">—</span>
+        </div>
+      </div>
+
+      <div class="timeline-panel">
+        <div class="timeline-head">
+          <span>共享逻辑时间轴 (ms)</span>
+          <span class="hint">点击圆点跳转；切换宽度的点更大</span>
+        </div>
+        <div class="timeline-lanes" id="timelineLanes"></div>
+      </div>
+
+      <div class="status-row">
+        <div class="status-left">
+          <span class="status-pill" id="datasetStatus">—</span>
+          <span class="status-pill" id="loadStatus">—</span>
+        </div>
+        <div class="view-actions">
+          <button class="btn btn-small" id="btnExpandAll">全部展开</button>
+          <button class="btn btn-small" id="btnCollapseAll">全部折叠</button>
+          <button class="btn btn-small" id="btnCompact">关键模式</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="cards" class="cards"></main>
+
+    <footer class="footer">
+      <span>数据来源：trace + 5 份 replay JSONL（plan / receipt / drain / init / summary）</span>
+      <span>快捷键：空格 播放/暂停 · ←/→ 步进 epoch · 点击请求可跨 5 个策略高亮</span>
+    </footer>
+  </div>
+
+  <aside id="pinDrawer" class="pin-drawer hidden" aria-live="polite">
+    <div class="pin-head">
+      <div>
+        <div class="pin-eyebrow">跨策略请求对照</div>
+        <div class="pin-id" id="pinId">—</div>
+      </div>
+      <button class="btn btn-small" id="btnClosePin">关闭 ✕</button>
+    </div>
+    <div class="pin-meta" id="pinMeta"></div>
+    <div class="pin-grid" id="pinGrid"></div>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="dropOverlay" class="drop-overlay hidden">松开以载入 JSONL（trace + 5 份 replay）</div>
+
+  <script src="data_v2.js"></script>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
