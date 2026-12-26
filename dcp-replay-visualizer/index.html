@@ -3,104 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dynamic CP 五策略同步回放</title>
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DCP Replay · 五策略同步回放</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%232c62f6' d='M1 8L16 1l15 7-15 7zm0 8 5-2 10 5 10-5 5 2-15 7zm0 8 5-2 10 5 10-5 5 2-15 7z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="aurora aurora-a"></div>
-  <div class="aurora aurora-b"></div>
-  <div id="app">
-    <header class="topbar">
-      <div class="brand-row">
-        <div class="brand">
-          <div class="logo">CP</div>
-          <div>
-            <h1>Dynamic CP 五策略同步回放</h1>
-            <div class="subtitle" id="datasetLabel">正在加载数据…</div>
+  <header class="mast">
+    <div class="shell">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+          <path fill="#163eac" d="m2 25 16-8 16 8-16 8.2z"/>
+          <path fill="#fff" d="m2 19 16-8 16 8-16 8.6z"/>
+          <path fill="#3066fc" d="m2 17.5 16-8 16 8-16 8.2z"/>
+          <path fill="#fff" d="m2 11.5 16-8 16 8-16 8.6z"/>
+          <path fill="#6693ff" d="m2 10 16-8 16 8-16 8.2z"/>
+          <path fill="#275eef" d="m2 10 16-8v16.2z"/>
+        </svg>
+        <h1>DCP Replay</h1><span class="brand-sub">五策略同步回放</span>
+      </div>
+      <div class="tools">
+        <div class="popup-host">
+          <button id="dataset" class="plain" aria-expanded="false" aria-controls="dataInfo" title="数据源与恢复默认数据">
+            <i data-icon="database"></i><span id="dataName">数据源</span><i data-icon="down"></i>
+          </button>
+          <div id="dataInfo" class="popover" hidden>
+            <strong>实验数据</strong><div id="dataDetail"></div>
+            <button id="restore" class="outline"><i data-icon="reset"></i>恢复默认 v2 数据</button>
           </div>
         </div>
-        <div class="top-actions">
-          <button class="btn btn-ghost" id="btnLoadFiles" title="选择 trace JSONL 以及 5 份 replay JSONL">载入本地 JSONL</button>
-          <button class="btn btn-ghost" id="btnDefaultData" title="恢复预置的 v2 并发实验数据">恢复默认 v2 数据</button>
-          <input type="file" id="fileInput" multiple accept=".jsonl,.json,.txt" hidden>
+        <button id="upload" class="primary"><i data-icon="upload"></i><span>载入本地 JSONL</span></button>
+        <input type="file" id="files" multiple accept=".jsonl,.json,.txt" hidden>
+        <div class="popup-host">
+          <button id="keys" class="square" title="快捷键与回放说明" aria-label="快捷键与回放说明" aria-controls="help" aria-expanded="false"><i data-icon="keyboard"></i></button>
+          <div id="help" class="popover" hidden>
+            <strong>回放快捷键</strong>
+            <p>播放或暂停 <kbd>空格</kbd></p><p>上一个 / 下一个 epoch <span><kbd>←</kbd> <kbd>→</kbd></span></p>
+            <p>查找请求 <kbd>/</kbd></p><p>关闭浮层或取消固定 <kbd>Esc</kbd></p>
+            <hr>点击色块跳至该轮开始，拖动时间轴可定位任意时刻。点击策略名查看队列与分组，点击请求可在五个策略之间对照。
+          </div>
         </div>
       </div>
-
-      <div class="control-row">
-        <div class="transport">
-          <button class="btn btn-play" id="btnPlay"><span id="playIcon">▶</span><span id="playLabel">播放</span></button>
-          <button class="btn btn-ghost" id="btnPrev" title="上一个 epoch">◀ 上一步</button>
-          <button class="btn btn-ghost" id="btnNext" title="下一个 epoch">下一步 ▶</button>
-          <button class="btn btn-ghost" id="btnReset" title="回到 t=0">⟲ 重置</button>
-          <label class="speed-wrap">
-            <span>速度</span>
-            <select id="speedSelect" class="select">
-              <option value="0.5">0.5x</option>
-              <option value="1" selected>1x</option>
-              <option value="2">2x</option>
-              <option value="4">4x</option>
-            </select>
-          </label>
-        </div>
-        <div class="time-display">
-          <div class="time-main" id="globalTimeLabel">t = 0.000 s</div>
-          <div class="time-sub"><span id="globalPercent">0.0%</span> · 总时长 <span id="globalTotalLabel">0.000 s</span></div>
-        </div>
-      </div>
-
-      <div class="slider-wrap">
-        <input type="range" id="globalSlider" class="slider" min="0" max="1" step="0.001" value="0" aria-label="全局逻辑时间">
-        <div class="slider-scale">
-          <span>0s</span><span id="sliderMid">—</span><span id="sliderEnd">—</span>
-        </div>
-      </div>
-
-      <div class="timeline-panel">
-        <div class="timeline-head">
-          <span>共享逻辑时间轴 (ms)</span>
-          <span class="hint">点击圆点跳转；切换宽度的点更大</span>
-        </div>
-        <div class="timeline-lanes" id="timelineLanes"></div>
-      </div>
-
-      <div class="status-row">
-        <div class="status-left">
-          <span class="status-pill" id="datasetStatus">—</span>
-          <span class="status-pill" id="loadStatus">—</span>
-        </div>
-        <div class="view-actions">
-          <button class="btn btn-small" id="btnExpandAll">全部展开</button>
-          <button class="btn btn-small" id="btnCollapseAll">全部折叠</button>
-          <button class="btn btn-small" id="btnCompact">关键模式</button>
-        </div>
-      </div>
-    </header>
-
-    <main id="cards" class="cards"></main>
-
-    <footer class="footer">
-      <span>数据来源：trace + 5 份 replay JSONL（plan / receipt / drain / init / summary）</span>
-      <span>快捷键：空格 播放/暂停 · ←/→ 步进 epoch · 点击请求可跨 5 个策略高亮</span>
-    </footer>
-  </div>
-
-  <aside id="pinDrawer" class="pin-drawer hidden" aria-live="polite">
-    <div class="pin-head">
-      <div>
-        <div class="pin-eyebrow">跨策略请求对照</div>
-        <div class="pin-id" id="pinId">—</div>
-      </div>
-      <button class="btn btn-small" id="btnClosePin">关闭 ✕</button>
     </div>
-    <div class="pin-meta" id="pinMeta"></div>
-    <div class="pin-grid" id="pinGrid"></div>
+  </header>
+  <main class="shell">
+    <section class="timeline sheet" aria-labelledby="timeTitle">
+      <div class="time-heading">
+        <h2 id="timeTitle"><i data-icon="activity"></i>回放时间轴</h2>
+        <div id="totals"></div>
+        <div class="legend"><span><i></i>已回放</span><span><i></i>未回放</span><span><i></i>宽度切换</span></div>
+      </div>
+      <div class="chart" id="chart"></div>
+    </section>
+    <div class="transport sheet" role="group" aria-label="播放控制">
+      <div class="controls">
+        <button id="reset" class="square" title="重置至 0 秒" aria-label="重置"><i data-icon="reset"></i></button>
+        <button id="prev" class="square" title="上一个 epoch (←)" aria-label="上一步"><i data-icon="prev"></i></button>
+        <button id="play" title="播放或暂停 (空格)" aria-label="播放"><i data-icon="play"></i></button>
+        <button id="next" class="square" title="下一个 epoch (→)" aria-label="下一步"><i data-icon="next"></i></button>
+      </div>
+      <div class="clock"><b id="clock">0.000</b><span>s</span><em>/</em><span id="duration"></span></div>
+      <div class="slider">
+        <div class="rail"><div id="fill"></div></div>
+        <input type="range" min="0" max="1" step="any" value="0" id="scrub" aria-label="全局逻辑时间">
+      </div>
+      <div class="speeds" id="speeds" role="group" aria-label="播放速度">
+        <button data-speed="0.5" aria-pressed="false">0.5×</button>
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="2" aria-pressed="false">2×</button>
+        <button data-speed="4" aria-pressed="false">4×</button>
+      </div>
+    </div>
+    <div class="compare-head">
+      <h2>策略对比 <span id="count"></span></h2>
+      <div class="popup-host search">
+        <i data-icon="search"></i><input id="search" autocomplete="off" placeholder="查找请求 ID" aria-label="查找请求 ID" aria-controls="results"><kbd>/</kbd>
+        <div id="results" class="popover" hidden></div>
+      </div>
+      <div class="modes">
+        <button data-mode="all"><i data-icon="expand"></i>全部展开</button>
+        <button data-mode="none"><i data-icon="collapse"></i>全部折叠</button>
+        <button data-mode="key" aria-pressed="false" title="仅显示本轮、等待队列、Plan 和核心 rank 字段"><i data-icon="focus"></i>关键模式</button>
+      </div>
+    </div>
+    <div id="strategies"></div>
+    <footer><span>逻辑时间按各策略的 origin_ns 对齐</span><button id="toTop">回到时间轴 <i data-icon="up"></i></button></footer>
+  </main>
+  <aside id="drawer" hidden aria-label="跨策略请求对照">
+    <div class="shell">
+      <div class="pin-heading">
+        <i data-icon="pin"></i><strong>请求对照</strong>
+        <b id="pinnedId"></b><span id="pinnedInfo"></span>
+        <button id="close" class="square" title="取消固定 (Esc)" aria-label="取消固定"><i data-icon="close"></i></button>
+      </div>
+      <div id="compare"></div>
+    </div>
   </aside>
-
-  <div id="toast" class="toast hidden"></div>
-  <div id="dropOverlay" class="drop-overlay hidden">松开以载入 JSONL（trace + 5 份 replay）</div>
-
+  <div id="tip" role="tooltip" hidden></div>
+  <div id="notice" role="alert" hidden><span></span><button class="square" aria-label="关闭提示"><i data-icon="close"></i></button></div>
+  <div id="drop" hidden><i data-icon="upload"></i>松开以载入 1 份 trace 和 5 份 run JSONL</div>
   <script src="data_v2.js"></script>
   <script src="model.js"></script>
+  <script src="import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

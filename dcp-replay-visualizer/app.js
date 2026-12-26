@@ -1,836 +1,725 @@
-/* Dynamic CP replay visualizer UI. Uses window.ReplayModel + window.REPLAY_DEFAULT_RAW. */
-(function () {
+(() => {
   "use strict";
-
   const M = window.ReplayModel;
-  const STRATEGY_META = M ? M.STRATEGY_META : [];
-  const WIDTH_COLORS = { 1: "#22d3ee", 2: "#a78bfa", 4: "#f472b6", 8: "#a3e635" };
-  const STATUS_LABEL = {
-    future: "未到达",
-    waiting: "等待中",
-    current: "本轮拉取/计算中",
-    done: "已完成",
+  const $ = (q, root = document) => root.querySelector(q);
+  const $$ = (q, root = document) => [...root.querySelectorAll(q)];
+  const $id = id => document.getElementById(id);
+  const esc = value => String(value ?? "—").replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  })[c]);
+  const fmt = new Intl.NumberFormat("en-US", {maximumFractionDigits:3});
+  const n = v => Number.isFinite(v) ? fmt.format(v) : "—";
+  const sec = v => (v / 1000).toFixed(3);
+  const ms = v => Number.isFinite(v) ? v.toFixed(1) + " ms" : "—";
+  const pct = v => (100 * Math.max(0, Math.min(v,1))) + "%";
+  const setText = (el, value) => { if (el.textContent !== String(value)) el.textContent = value; };
+  const repeat = (count, fn) => Array.from({length:count}, (_, i) => fn(i)).join("");
+  const phases = {before:"尚未开始", active:"运行中", finished:"已完成", gap:"等待下一轮", empty:"无事件"};
+  const states = {current:"计算中", waiting:"等待中", future:"未到达", done:"已完成"};
+  const paths = {
+    upload:'M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+    database:'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0M4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+    down:'m6 9 6 6 6-6', up:'m6 15 6-6 6 6',
+    keyboard:'M3 5h18a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 21 19H3a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 3 5zM5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15.5h8',
+    activity:'M2 12h4l4-9 4 18 4-9h4', reset:'M3.5 10A9 9 0 1 1 6 18M3.5 4v6H10',
+    prev:'M6 5v14M18 5 8 12l10 7Z', next:'M18 5v14M6 5l10 7-10 7Z',
+    play:'M7 4.8a1 1 0 0 1 1.5-.9l12 7.2a1.05 1.05 0 0 1 0 1.8l-12 7.2A1 1 0 0 1 7 19.2Z',
+    pause:'M6 5h3.5v14H6zM14.5 5H18v14h-3.5z',
+    close:'m6 6 12 12M18 6 6 18', search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0m-2 5.5 5 5',
+    expand:'m7 8 5-5 5 5M7 16l5 5 5-5', collapse:'m7 4 5 5 5-5M7 20l5-5 5 5',
+    focus:'M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
+    pin:'m15 3 6 6-3 1-4 4-.5 4.5L5 10l5-.5 4-4zM9 15l-6 6',
+    queue:'M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5',
+    plan:'M9 3h6v5H9zM3 16h6v5H3zm12 0h6v5h-6zM12 8v4M6 16v-4h12v4',
+    grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',
+    log:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16', stats:'M4 20v-8m8 8V4m8 16V8',
+    future:'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0M12 7v5l3 2',
+    current:'M3 12h4l3-8 4 16 3-8h4', done:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6',
+    waiting:'M6 3h12M6 21h12M7 3v4l5 5-5 5v4m10 0v-4l-5-5 5-5V3',
+    shuffle:'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-1 4-3m4-6c1-2 2-3 4-3h3m-3-3 3 3-3 3',
   };
-  const PHASE_LABEL = {
-    empty: "无事件",
-    before: "尚未开始",
-    active: "运行中",
-    gap: "等待下一轮",
-    finished: "已完成",
-  };
+  function icon(key) {
+    return `<svg class="ico i-${key}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
+  }
+  $$("[data-icon]").forEach(el => el.outerHTML = icon(el.dataset.icon));
+  const nameOf = s => s.key === "dcp" ? "Dynamic CP" : "Fixed " + s.short;
+  const labelOf = s => s.key === "dcp" ? "DCP" : nameOf(s);
+  function glyph(s) {
+    if (s.key === "dcp") return icon("shuffle");
+    const count = Number(s.short.slice(2));
+    const cols = count === 8 ? 4 : count === 1 ? 1 : 2;
+    const rows = count / cols;
+    return `<svg viewBox="0 0 24 24" aria-hidden="true">${repeat(count, i =>
+      `<rect x="${1+i%cols*22/cols}" y="${2+Math.floor(i/cols)*20/rows}" width="${22/cols-1.6}" height="${20/rows-1.8}" rx="${count===8?1:2}" fill="currentColor"/>`)}</svg>`;
+  }
 
-  const $ = (sel, root = document) => root.querySelector(sel);
-  const esc = (value) => String(value == null ? "" : value)
-    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+  let bundle, views, steps, t = 0, speed = 1, playing = false, frame, last;
+  let pinned = null, lastPinSignature, focused = false, restoreViews, loadId = 0;
+  const chart = $id("chart"), slider = $id("scrub"), board = $id("strategies");
+  const drawer = $id("drawer"), search = $id("search"), results = $id("results");
+  const tip = $id("tip"), notice = $id("notice");
+  let noticeTimer;
+  function tell(message, error = false) {
+    clearTimeout(noticeTimer);
+    notice.hidden = false;
+    notice.classList.toggle("error", error);
+    $("span",notice).textContent = message;
+    if (!error) noticeTimer = setTimeout(() => notice.hidden = true, 3000);
+  }
 
-  const state = {
-    bundle: null,
-    t: 0,
-    playing: false,
-    speed: 1,
-    lastFrame: 0,
-    raf: null,
-    compact: false,
-    pinned: null,
-    epochSteps: [],
-    cards: new Map(),
-    lanes: new Map(),
-    els: {},
-    toastTimer: null,
-  };
+  // Preserve exact dispatch boundaries. Rounding milliseconds before stateAt can select the previous epoch.
+  function load(raw, local) {
+    const b = M.buildBundle(raw);
+    if (b.missingStrategies.length || b.warnings.length || !(b.maxMs > 0 && Number.isFinite(b.maxMs))) {
+      throw new Error([...b.missingStrategies, ...b.warnings].join(" ") || "回放时长无效");
+    }
+    pause();
+    t = 0;
+    bundle = b;
+    focused = false;
+    restoreViews = null;
+    pinned = lastPinSignature = null;
+    search.value = "";
+    closePopups();
+    drawer.hidden = notice.hidden = tip.hidden = true;
+    document.body.classList.remove("pinned","key-mode");
+    const trace = b.trace;
+    $id("count").textContent = b.strategies.length;
+    $id("totals").innerHTML = `<span><b>${n(trace.totalRequests)}</b> 请求</span><span><b>${n(trace.totalTokens)}</b> tokens</span>`;
+    $id("dataName").textContent = local ? raw.name : raw.name.split("/").pop().replace(/\s*\(window=.*\)/,"").trim();
+    $id("dataDetail").innerHTML = `<p>${local ? "本地 JSONL" : "内置实验"} · ${esc(raw.name)}</p><p>摘要一致 · ${b.strategies.length} 个策略</p><small>summary.digest</small><code>${esc(b.strategies[0].summary.digest)}</code>`;
+    $id("duration").textContent = sec(b.maxMs) + " s";
+    slider.max = b.maxMs;
+    const allTimes = [0, b.maxMs];
+    views = b.strategies.map(s => {
+      const run = Array.isArray(raw.runs) ? raw.runs.find(r => r.key === s.key) : raw.runs[s.key];
+      const logs = new Map(), outputs = new Map();
+      for (const row of run.events || run) {
+        if (!["plan","receipt","drain"].includes(row.event)) continue;
+        const ep = Number(row.epoch);
+        if (!logs.has(ep)) logs.set(ep, {plan:[],receipt:[],drain:[]});
+        logs.get(ep)[row.event].push(row);
+      }
+      for (const ep of s.epochs) {
+        allTimes.push(Math.max(0, ep.dispatch_ms));
+        for (const r of ep.receiptsArr) {
+          if (r.rank % ep.width !== 0 || (r.lane != null && r.lane !== 0)) continue;
+          for (const tok of r.tokens) outputs.set(tok.request_id, {...tok, ready:r.ready_ms});
+        }
+      }
+      return {s, logs, outputs, open:s.key==="dcp", panels:{queue:true,plan:true,dp:true,log:false,stats:false}, queues:{}};
+    });
+    steps = [...new Set(allTimes)].sort((a,b) => a-b);
+    buildChart();
+    buildBoard();
+    setTime(local ? 0 : b.maxMs/3);
+    updateModes();
+    window.scrollTo(0,0);
+  }
 
-  function fmtSec(ms) { return (ms / 1000).toFixed(3); }
-  function fmtMs(ms) { return `${Number(ms).toFixed(1)}ms`; }
-  function fmtInt(n) { return Number(n).toLocaleString("en-US"); }
-  function phaseClass(phase) { return phase === "active" ? "active" : phase === "finished" ? "finished" : phase === "before" || phase === "gap" ? "before" : ""; }
-  function reqStatusClass(status) { return `status-${status}`; }
-
-  function init() {
-    state.els = {
-      datasetLabel: $("#datasetLabel"),
-      datasetStatus: $("#datasetStatus"),
-      loadStatus: $("#loadStatus"),
-      globalTimeLabel: $("#globalTimeLabel"),
-      globalPercent: $("#globalPercent"),
-      globalTotalLabel: $("#globalTotalLabel"),
-      globalSlider: $("#globalSlider"),
-      sliderMid: $("#sliderMid"),
-      sliderEnd: $("#sliderEnd"),
-      timelineLanes: $("#timelineLanes"),
-      cards: $("#cards"),
-      btnPlay: $("#btnPlay"),
-      playIcon: $("#playIcon"),
-      playLabel: $("#playLabel"),
-      btnPrev: $("#btnPrev"),
-      btnNext: $("#btnNext"),
-      btnReset: $("#btnReset"),
-      speedSelect: $("#speedSelect"),
-      btnLoadFiles: $("#btnLoadFiles"),
-      btnDefaultData: $("#btnDefaultData"),
-      fileInput: $("#fileInput"),
-      btnExpandAll: $("#btnExpandAll"),
-      btnCollapseAll: $("#btnCollapseAll"),
-      btnCompact: $("#btnCompact"),
-      pinDrawer: $("#pinDrawer"),
-      pinId: $("#pinId"),
-      pinMeta: $("#pinMeta"),
-      pinGrid: $("#pinGrid"),
-      btnClosePin: $("#btnClosePin"),
-      toast: $("#toast"),
-      dropOverlay: $("#dropOverlay"),
-    };
-    bindTopControls();
-    bindCardsEvents();
-    bindKeyboardAndDrop();
-    if (window.REPLAY_DEFAULT_RAW) {
-      loadRaw(window.REPLAY_DEFAULT_RAW, "默认预置数据");
-    } else {
-      setLoadStatus("未找到 data_v2.js 默认数据，请点击「载入本地 JSONL」", "err");
-      showToast("未找到默认回放数据；请先运行 build_data_bundle.py 或载入本地 JSONL", "error");
+  function buildChart() {
+    const max = bundle.maxMs;
+    const head = '<span class="axis-name">策略</span><div id="ruler"></div><span class="epoch-col">Epoch</span><span class="end-col">总耗时</span>';
+    chart.innerHTML = head + views.map(({s}) => {
+      const bars = s.epochs.map(ep => {
+        const pos = pct(ep.dispatch_ms/max), extent = pct((ep.drain_ms - Math.max(0,ep.dispatch_ms))/max);
+        const change = ep.transition ? "CP" + ep.previous + " → " : "";
+        return `<button class="epoch${ep.transition?" changed":""}" style="left:${pos};width:${extent}" data-ix="${ep.epochIndex}" aria-label="${nameOf(s)} E${ep.epoch} ${change}CP${ep.width}，${ms(ep.dispatch_ms)}"><span class="ink"></span><span class="ep-text">${s.key==="dcp"?"CP"+ep.width:"E"+ep.epoch}</span></button>`;
+      }).join("");
+      return `<button class="axis-label" data-s="${s.key}" title="展开并定位到 ${nameOf(s)}"><i></i>${labelOf(s)}</button>
+        <div class="lane" data-s="${s.key}">${bars}</div>
+        <span class="epoch-col counter"></span><span class="end-col endtime">${sec(s.max_ms)}<small> s</small></span>`;
+    }).join("") + '<div class="guides"><div id="ticks"></div><div id="cursor"><b></b></div></div>';
+    views.forEach((v,i) => {
+      v.lane = $$(".lane",chart)[i];
+      v.bars = $$(".epoch",v.lane);
+      v.count = $$(".counter",chart)[i];
+    });
+    resizeRuler();
+  }
+  let rulerLabels = [], plotWidth = 0;
+  function moveLabels() {
+    for (const item of rulerLabels) {
+      const hidden = Math.abs(item.at-t) / bundle.maxMs * plotWidth < (plotWidth<400?35:46);
+      if (hidden !== item.label.hidden) item.label.hidden = hidden;
     }
   }
-
-  function bindTopControls() {
-    const e = state.els;
-    e.btnPlay.addEventListener("click", togglePlay);
-    e.btnReset.addEventListener("click", () => { pausePlayback(); setTime(0); });
-    e.btnPrev.addEventListener("click", () => stepEpoch(-1));
-    e.btnNext.addEventListener("click", () => stepEpoch(1));
-    e.speedSelect.addEventListener("change", (ev) => { state.speed = Number(ev.target.value) || 1; });
-    e.globalSlider.addEventListener("input", (ev) => {
-      if (state.playing) pausePlayback();
-      setTime(Number(ev.target.value));
-    });
-    e.btnLoadFiles.addEventListener("click", () => e.fileInput.click());
-    e.fileInput.addEventListener("change", (ev) => {
-      if (ev.target.files && ev.target.files.length) readFilesAndLoad(Array.from(ev.target.files));
-      ev.target.value = "";
-    });
-    e.btnDefaultData.addEventListener("click", () => {
-      if (!window.REPLAY_DEFAULT_RAW) { showToast("没有默认数据", "error"); return; }
-      loadRaw(window.REPLAY_DEFAULT_RAW, "默认预置数据");
-    });
-    e.btnExpandAll.addEventListener("click", () => {
-      state.compact = false;
-      for (const st of state.cards.values()) {
-        st.collapsed = false;
-        st.sections.queue = true; st.sections.plan = true; st.sections.dp = true;
-      }
-      updateModeButtons();
-      render(true);
-    });
-    e.btnCollapseAll.addEventListener("click", () => {
-      state.compact = false;
-      for (const st of state.cards.values()) st.collapsed = true;
-      updateModeButtons();
-      render(true);
-    });
-    e.btnCompact.addEventListener("click", () => {
-      state.compact = !state.compact;
-      if (state.compact) {
-        for (const st of state.cards.values()) { st.collapsed = false; st.eventOpen = false; }
-      }
-      updateModeButtons();
-      render(true);
-      showToast(state.compact ? "关键模式：隐藏 future/done 队列与事件日志、折叠附加字段" : "已退出关键模式");
-    });
-    e.btnClosePin.addEventListener("click", () => { state.pinned = null; render(true); });
-  }
-
-  function updateModeButtons() {
-    const e = state.els;
-    if (e.btnCompact) e.btnCompact.classList.toggle("active", state.compact);
-  }
-
-  function bindCardsEvents() {
-    state.els.cards.addEventListener("click", (ev) => {
-      const reqBtn = ev.target.closest("[data-req]");
-      if (reqBtn) {
-        const id = reqBtn.getAttribute("data-req");
-        state.pinned = state.pinned === id ? null : id;
-        render(true);
-        return;
-      }
-      const btn = ev.target.closest("button[data-act]");
-      if (!btn) return;
-      const key = btn.getAttribute("data-key");
-      const card = key ? state.cards.get(key) : null;
-      const act = btn.getAttribute("data-act");
-      if (act === "toggle-card" && card) {
-        card.collapsed = !card.collapsed;
-        card.sig = null;
-        render(true);
-      } else if (act === "toggle-section" && card) {
-        const section = btn.getAttribute("data-section");
-        card.sections[section] = !card.sections[section];
-        card.sig = null;
-        render(true);
-      } else if (act === "toggle-event" && card) {
-        card.eventOpen = !card.eventOpen;
-        card.sig = null;
-        render(true);
-      } else if (act === "jump" && btn.hasAttribute("data-time")) {
-        pausePlayback();
-        setTime(Number(btn.getAttribute("data-time")));
-      }
-    });
-  }
-
-  function bindKeyboardAndDrop() {
-    document.addEventListener("keydown", (ev) => {
-      const tag = (ev.target && ev.target.tagName) || "";
-      if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
-      if (ev.code === "Space") { ev.preventDefault(); togglePlay(); }
-      else if (ev.key === "ArrowLeft") { ev.preventDefault(); pausePlayback(); stepEpoch(-1); }
-      else if (ev.key === "ArrowRight") { ev.preventDefault(); pausePlayback(); stepEpoch(1); }
-    });
-    let dragDepth = 0;
-    window.addEventListener("dragenter", (ev) => {
-      if (!ev.dataTransfer || !Array.from(ev.dataTransfer.types || []).includes("Files")) return;
-      dragDepth++;
-      state.els.dropOverlay.classList.remove("hidden");
-    });
-    window.addEventListener("dragover", (ev) => {
-      if (ev.dataTransfer && Array.from(ev.dataTransfer.types || []).includes("Files")) ev.preventDefault();
-    });
-    window.addEventListener("dragleave", () => {
-      dragDepth = Math.max(0, dragDepth - 1);
-      if (!dragDepth) state.els.dropOverlay.classList.add("hidden");
-    });
-    window.addEventListener("drop", (ev) => {
-      if (!ev.dataTransfer || !ev.dataTransfer.files || !ev.dataTransfer.files.length) return;
-      ev.preventDefault();
-      dragDepth = 0;
-      state.els.dropOverlay.classList.add("hidden");
-      readFilesAndLoad(Array.from(ev.dataTransfer.files));
-    });
-  }
-
-  async function readFilesAndLoad(files) {
-    setLoadStatus(`正在读取 ${files.length} 个文件…`);
-    try {
-      const entries = await Promise.all(files.map(async (file) => ({ name: file.name, text: await file.text() })));
-      const raw = M.buildFromUploadedFiles(entries);
-      loadRaw(raw, "本地 JSONL");
-    } catch (err) {
-      setLoadStatus(`载入失败：${err.message}`, "err");
-      showToast(`载入失败：${err.message}`, "error");
+  function resizeRuler() {
+    if (!bundle) return;
+    const size = $("#ruler").clientWidth, max = bundle.maxMs;
+    const stepWanted = max / Math.max(2, Math.floor(size/102));
+    const power = 10**Math.floor(Math.log10(stepWanted));
+    const step = power * [1,2,2.5,5,10].find(k => k*power >= stepWanted);
+    let html = "";
+    for (let i=0; i*step < max && i<100; i++) {
+      const val = i*step;
+      const label = max >= 1000 ? n(val/1000)+"s" : n(val)+"ms";
+      html += `<div class="rule" style="left:${pct(val/max)}"><span>${label}</span></div>`;
     }
+    $id("ticks").innerHTML = html;
+    plotWidth = size;
+    rulerLabels = $$(".rule span",chart).map((label,i)=>({label,at:i*step}));
+    moveLabels();
   }
-
-  function loadRaw(raw, sourceLabel) {
-    let bundle;
-    try {
-      bundle = M.buildBundle(raw);
-    } catch (err) {
-      setLoadStatus(`数据构建失败：${err.message}`, "err");
-      showToast(`数据构建失败：${err.message}`, "error");
-      return;
-    }
-    pausePlayback();
-    state.bundle = bundle;
-    state.bundle.name = raw.name || bundle.name;
-    state.t = 0;
-    state.pinned = null;
-    state.compact = false;
-    state.cards = new Map();
-    state.lanes = new Map();
-    state.epochSteps = buildEpochSteps(bundle);
-    updateDatasetMeta(sourceLabel);
-    buildTimelineLanes();
-    buildCards();
-    updateModeButtons();
-    updateGlobalUI();
-    render(true);
-    const missing = bundle.missingStrategies || [];
-    if (missing.length) setLoadStatus(`缺少策略：${missing.join(", ")}`, "warn");
-    else if (bundle.warnings && bundle.warnings.length) setLoadStatus(bundle.warnings.join("；"), "warn");
-    else setLoadStatus(`已载入 5 个策略 · ${sourceLabel}`, "ok");
-  }
-
-  function buildEpochSteps(bundle) {
-    const times = [0, bundle.maxMs];
-    for (const s of bundle.strategies) for (const ep of s.epochs) times.push(ep.dispatch_ms);
-    return [...new Set(times.map((x) => Math.max(0, Math.round(x * 1000) / 1000)))].sort((a, b) => a - b);
-  }
-
-  function updateDatasetMeta(sourceLabel) {
-    const b = state.bundle;
-    const e = state.els;
-    if (!b) return;
-    e.datasetLabel.textContent = `${b.name}  ·  ${sourceLabel}`;
-    const elapsed = b.maxMs / 1000;
-    e.datasetStatus.textContent = `${b.trace.totalRequests} 请求 · ${fmtInt(b.trace.totalTokens)} tokens · 总时长 ${elapsed.toFixed(3)}s · 5 策略同步`;
-    e.globalSlider.max = String(b.maxMs);
-    e.globalSlider.value = "0";
-    e.globalTotalLabel.textContent = `${elapsed.toFixed(3)} s`;
-    e.sliderMid.textContent = `${(elapsed / 2).toFixed(2)}s`;
-    e.sliderEnd.textContent = `${elapsed.toFixed(3)}s`;
-  }
-
-  function setLoadStatus(text, kind = "") {
-    const el = state.els.loadStatus;
-    if (!el) return;
-    el.textContent = text;
-    el.className = "status-pill" + (kind ? ` ${kind}` : "");
-  }
-
-  function showToast(text, kind = "") {
-    const el = state.els.toast;
-    if (!el) return;
-    el.textContent = text;
-    el.className = "toast" + (kind ? ` ${kind}` : "");
-    clearTimeout(state.toastTimer);
-    state.toastTimer = setTimeout(() => el.classList.add("hidden"), 3400);
-  }
-
-  /* ── cards skeleton ───────────────────────────────────── */
-  function buildCards() {
-    const container = state.els.cards;
-    container.innerHTML = "";
-    for (const strategy of state.bundle.strategies) {
-      const meta = STRATEGY_META.find((m) => m.key === strategy.key) || strategy;
-      const cardState = {
-        collapsed: false,
-        compact: false,
-        eventOpen: false,
-        sections: { queue: true, plan: true, dp: true },
-        sig: null,
-        refs: {},
-        el: null,
-      };
-      const el = document.createElement("section");
-      el.className = "strategy-card";
-      el.dataset.key = strategy.key;
-      el.style.setProperty("--accent", meta.color);
-      el.style.setProperty("--accent-2", meta.color2 || meta.color);
-      el.innerHTML = `
-        <div class="card-head">
-          <div class="head-left">
-            <span class="strategy-badge">${esc(meta.short || strategy.short)}</span>
-            <span class="strategy-name">${esc(strategy.name)}</span>
-            <span class="phase-badge" data-ref="phase">—</span>
-            <div class="head-chips" data-ref="headchips"></div>
-          </div>
-          <div class="head-right">
-            <button class="btn btn-small" data-act="toggle-card" data-key="${esc(strategy.key)}"><span class="txt">收起</span> ▾</button>
-          </div>
-        </div>
-        <div class="progress-wrap">
-          <div class="own-progress">
-            <div class="progress-line">
-              <span data-ref="epochText"></span>
-              <span data-ref="reqText"></span>
-            </div>
-            <div class="own-bar"><div class="own-bar-fill" data-ref="epochFill"></div><div data-ref="ticks"></div></div>
-            <div class="req-progress"><div class="req-progress-fill" data-ref="reqFill"></div></div>
-          </div>
-        </div>
-        <div class="card-body" data-ref="body"></div>`;
-      const refs = {};
-      el.querySelectorAll("[data-ref]").forEach((node) => { refs[node.getAttribute("data-ref")] = node; });
-      cardState.refs = refs;
-      cardState.el = el;
-      cardState.ticksWrap = $(".own-bar", el);
-      container.appendChild(el);
-      state.cards.set(strategy.key, cardState);
-      buildEpochTicks(strategy, cardState);
-    }
-  }
-
-  function buildEpochTicks(strategy, cardState) {
-    const wrap = cardState.ticksWrap;
-    if (!wrap) return;
-    wrap.querySelectorAll(".epoch-tick").forEach((n) => n.remove());
-    const total = Math.max(1, strategy.totalEpochs);
-    strategy.epochs.forEach((ep) => {
-      const tick = document.createElement("button");
-      tick.className = "epoch-tick" + (ep.transition ? " transition" : "");
-      tick.style.left = `${(ep.epochIndex / total) * 100}%`;
-      tick.title = `E${ep.epoch} CP${ep.previous}→${ep.width} @ ${fmtMs(ep.dispatch_ms)}`;
-      tick.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        pausePlayback();
-        setTime(ep.dispatch_ms + 0.001);
+  new ResizeObserver(resizeRuler).observe(chart);
+  function updateLane(v) {
+    const {s,st,bars} = v;
+    if (v.lastActive !== st.activeEpoch || v.lastComplete !== st.completedEpochs.length) {
+      s.epochs.forEach((ep,i) => {
+        const active = st.activeEpoch === ep, el = bars[i];
+        el.classList.toggle("active",active);
+        el.classList.toggle("past",ep.drain_ms <= t + 1e-9);
       });
-      wrap.appendChild(tick);
+      v.lastActive = st.activeEpoch;
+      v.lastComplete = st.completedEpochs.length;
+      v.count.innerHTML = `<b>${st.displayEpoch?.epoch ?? 0}</b> / ${s.totalEpochs}`;
+    }
+    const ep = st.activeEpoch;
+    if (ep) bars[ep.epochIndex].style.setProperty("--part",pct((t-ep.dispatch_ms)/(ep.drain_ms-ep.dispatch_ms)));
+  }
+  function buildBoard() {
+    const panels = [["queue","queue","P 实例 · 请求队列"],["plan","plan","调度计划","Plan"],["dp","grid","DP Rank / CP Lane"],["log","log","事件日志"],["stats","stats","实验汇总"]];
+    board.innerHTML = views.map(({s}) => {
+      const ticks = s.epochs.map(ep => `<button class="tick${ep.transition?" changed":""}" data-ix="${ep.epochIndex}" aria-label="跳到 E${ep.epoch} CP${ep.previous} → CP${ep.width}"></button>`).join("");
+      const column = (key,label,content="") => `<div class="metric ${key}"><span>${label}</span><strong data-ref="${key}"></strong>${content}</div>`;
+      return `<article data-s="${s.key}">
+        <div class="summary">
+          <button class="title-cell" data-toggle aria-controls="body-${s.key}">
+            <span class="glyph">${glyph(s)}</span>
+            <span><strong>${nameOf(s)}</strong><span class="phase"><span data-ref="phase"></span><em data-ref="width"></em></span></span>
+          </button>
+          <div class="progress ep-progress">
+            <div>Epoch <span data-ref="epNumber"></span></div>
+            <div class="meter"><i data-ref="epFill"></i><div class="tick-list">${ticks}</div></div>
+          </div>
+          <div class="progress req-progress">
+            <div>请求完成 <span data-ref="done"></span></div>
+            <div class="meter"><i data-ref="doneFill"></i></div>
+          </div>
+          <div class="measures">
+            ${column("current","本轮")}${column("waiting","等待中")}
+            ${column("ranks","活跃 DP",'<div class="rank-meter">'+repeat(8,()=>"<i></i>")+'</div>')}
+            ${column("changes","宽度切换")}
+            ${column("throughput","吞吐量 <small>tok/s</small>")}
+          </div>
+          <button data-toggle class="square fold" aria-controls="body-${s.key}">${icon("down")}</button>
+        </div>
+        <div class="body" id="body-${s.key}">${panels.map(([key,ico,title,extra]) =>
+          `<section class="panel ${key}" data-panel="${key}">
+            <button class="panel-toggle" aria-controls="${s.key}-${key}">${icon(ico)}<strong>${title}</strong>${extra?"<span>"+extra+"</span>":""}<span class="sub"></span>${icon("down")}</button>
+            <div class="content" id="${s.key}-${key}"></div></section>`).join("")}
+        </div>
+      </article>`;
+    }).join("");
+    for (const v of views) {
+      v.el = $('article[data-s="'+v.s.key+'"]');
+      v.refs = Object.fromEntries($$("[data-ref]",v.el).map(r => [r.dataset.ref,r]));
+      v.dots = $$(".rank-meter i",v.el);
+      v.refs.throughput.title = "全程平均输入吞吐量";
+      v.refs.throughput.textContent = n(Math.round(v.s.summary.input_tokens_per_s));
+      v.parts = Object.fromEntries($$(".panel",v.el).map(el=>[el.dataset.panel,{el,button:$("button",el),content:$(".content",el),sub:$(".sub",el)}]));
+      visibility(v);
+    }
+  }
+  function visibility(v) {
+    $(".body",v.el).hidden = !v.open;
+    $$(".summary [data-toggle]",v.el).forEach(el => {
+      el.setAttribute("aria-expanded", v.open);
+      el.setAttribute("aria-label", (v.open ? "折叠 " : "展开 ") + nameOf(v.s));
     });
-  }
-
-  /* ── timeline lanes ────────────────────────────────────── */
-  function buildTimelineLanes() {
-    const container = state.els.timelineLanes;
-    container.innerHTML = "";
-    const b = state.bundle;
-    const maxMs = Math.max(1, b.maxMs);
-    for (const strategy of b.strategies) {
-      const lane = document.createElement("div");
-      lane.className = "timeline-lane";
-      const label = document.createElement("div");
-      label.className = "tl-label";
-      label.textContent = strategy.short || strategy.name;
-      const track = document.createElement("div");
-      track.className = "tl-track";
-      track.style.setProperty("--accent", strategy.color);
-      for (const ep of strategy.epochs) {
-        const tick = document.createElement("button");
-        tick.className = "tl-tick" + (ep.transition ? " transition" : "");
-        tick.style.left = `${Math.min(100, Math.max(0, (ep.dispatch_ms / maxMs) * 100))}%`;
-        tick.style.setProperty("--accent", ep.transition ? "#fb923c" : strategy.color);
-        tick.title = `${strategy.name}  E${ep.epoch} CP${ep.previous}→${ep.width}  @ ${fmtMs(ep.dispatch_ms)} / drain ${fmtMs(ep.drain_ms)}`;
-        tick.addEventListener("click", () => {
-          pausePlayback();
-          setTime(ep.dispatch_ms + 0.001);
-        });
-        track.appendChild(tick);
-      }
-      const playhead = document.createElement("div");
-      playhead.className = "tl-playhead";
-      track.appendChild(playhead);
-      lane.appendChild(label);
-      lane.appendChild(track);
-      container.appendChild(lane);
-      state.lanes.set(strategy.key, playhead);
+    for (const [key,p] of Object.entries(v.parts)) {
+      p.button.setAttribute("aria-expanded", v.panels[key]);
+      p.content.hidden = !v.panels[key];
     }
   }
-
-  /* ── time & playback ───────────────────────────────────── */
-  function setTime(t) {
-    if (!state.bundle) return;
-    state.t = Math.min(state.bundle.maxMs, Math.max(0, Number(t) || 0));
-    updateGlobalUI();
-    render(false);
-  }
-
-  function togglePlay() {
-    if (!state.bundle) return;
-    if (state.playing) pausePlayback();
-    else {
-      if (state.t >= state.bundle.maxMs - 0.001) state.t = 0;
-      state.playing = true;
-      state.lastFrame = performance.now();
-      updatePlayButton();
-      state.raf = requestAnimationFrame(playLoop);
-    }
-  }
-
-  function pausePlayback() {
-    if (!state.playing) return;
-    state.playing = false;
-    if (state.raf) cancelAnimationFrame(state.raf);
-    state.raf = null;
-    updatePlayButton();
-  }
-
-  function playLoop(ts) {
-    if (!state.playing || !state.bundle) return;
-    const dt = Math.min(120, Math.max(0, ts - state.lastFrame));
-    state.lastFrame = ts;
-    const next = state.t + dt * state.speed;
-    if (next >= state.bundle.maxMs) {
-      state.t = state.bundle.maxMs;
-      state.playing = false;
-      state.raf = null;
-      updatePlayButton();
-      updateGlobalUI();
-      render(false);
-      return;
-    }
-    state.t = next;
-    updateGlobalUI();
-    render(false);
-    state.raf = requestAnimationFrame(playLoop);
-  }
-
-  function updatePlayButton() {
-    const e = state.els;
-    if (!e.btnPlay) return;
-    e.btnPlay.classList.toggle("playing", state.playing);
-    e.playIcon.textContent = state.playing ? "⏸" : "▶";
-    e.playLabel.textContent = state.playing ? "暂停" : "播放";
-  }
-
-  function stepEpoch(dir) {
-    if (!state.bundle) return;
-    const times = state.epochSteps;
-    let target = null;
-    if (dir > 0) target = times.find((x) => x > state.t + 0.0008);
-    else target = [...times].reverse().find((x) => x < state.t - 0.0008);
-    if (target == null) target = dir > 0 ? state.bundle.maxMs : 0;
-    setTime(target);
-  }
-
-  function updateGlobalUI() {
-    const b = state.bundle;
-    if (!b) return;
-    const e = state.els;
-    const maxMs = Math.max(1e-6, b.maxMs);
-    const pct = Math.min(100, Math.max(0, (state.t / maxMs) * 100));
-    e.globalSlider.value = String(state.t);
-    e.globalSlider.style.setProperty("--p", `${pct}%`);
-    e.globalTimeLabel.textContent = `t = ${fmtSec(state.t)} s`;
-    e.globalPercent.textContent = `${pct.toFixed(1)}%`;
-    for (const playhead of state.lanes.values()) playhead.style.left = `${pct}%`;
-  }
-
-  /* ── render ────────────────────────────────────────────── */
-  function signatureFor(strategy, st, card) {
+  function updateSummary(v) {
+    const {refs:r,s,st} = v;
     const ep = st.displayEpoch;
-    const active = st.activeEpoch;
-    let readySig = "";
-    if (active) {
-      for (const r of active.receiptsArr) readySig += (state.t >= r.ready_ms - 1e-6 ? "1" : "0");
+    r.epFill.style.width = pct(st.epochFraction);
+    const sig = [st.phase,ep?.epoch,st.done.length,st.current.length,st.waiting.length].join("|");
+    if (sig===v.headSig) return;
+    v.headSig = sig;
+    setText(r.phase,phases[st.phase]);
+    r.phase.dataset.phase = st.phase;
+    if (r.width.textContent !== st.widthLabel) {
+      setText(r.width,st.widthLabel);
+      if (ep?.transition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        r.width.animate([{backgroundColor:"var(--light)"},{backgroundColor:"transparent"}],{duration:480});
     }
-    return [
-      st.phase,
-      ep ? `${ep.epoch}:${ep.width}` : "-",
-      st.completedEpochs.length,
-      st.waiting.length, st.current.length, st.done.length, st.future.length,
-      state.pinned || "",
-      state.compact ? "1" : "0",
-      card.collapsed ? "1" : "0",
-      card.eventOpen ? "1" : "0",
-      card.sections.queue ? "1" : "0", card.sections.plan ? "1" : "0", card.sections.dp ? "1" : "0",
-      readySig,
-    ].join("|");
+    r.epNumber.innerHTML = `<b>${ep?.epoch ?? 0}</b> / ${s.totalEpochs}`;
+    r.done.innerHTML = `<b>${st.done.length}</b> / ${bundle.trace.totalRequests}`;
+    r.doneFill.style.width = pct(st.doneFraction);
+    setText(r.waiting,st.waiting.length);
+    setText(r.current,st.current.length);
+    r.ranks.innerHTML = st.activeRanks + "<small> / 8</small>";
+    v.dots.forEach((dot,i) => dot.classList.toggle("on",!!st.activeEpoch?.groups[Math.floor(i/ep.width)]?.length));
+    const changes = ep ? s.epochs.slice(0,ep.epochIndex+1).filter(e=>e.transition).length : 0;
+    r.changes.innerHTML = changes + "<small> 次</small>";
+    r.changes.title = "截至当前 " + changes + " 次，全程 " + s.transitions + " 次";
+    setText(v.parts.queue.sub, "本轮 " + st.current.length + "　等待 " + st.waiting.length + "　未到达 " + st.future.length + "　完成 " + st.done.length);
+    setText(v.parts.plan.sub, ep ? "E" + ep.epoch + (st.activeEpoch ? " · 本轮" : " · 最近完成") : "等待分发");
+    setText(v.parts.dp.sub, ep ? (8/ep.width) + " 组 × " + ep.width + " lanes" : "8 个 rank 待命");
+    setText(v.parts.log.sub, ep ? "E" + ep.epoch + " · plan / receipt / drain" : "暂无事件");
+    setText(v.parts.stats.sub, "TTFT p50 " + ms(s.summary.ttft_ms?.p50) + "　p95 " + ms(s.summary.ttft_ms?.p95));
   }
 
-  function render(force) {
-    if (!state.bundle) return;
-    const b = state.bundle;
-    for (const strategy of b.strategies) {
-      const card = state.cards.get(strategy.key);
-      if (!card) continue;
-      const st = M.stateAt(strategy, b.trace, state.t);
-      updateCardHeader(strategy, st, card);
-      updateCardProgress(strategy, st, card);
-      if (card.collapsed) {
-        card.refs.body.classList.add("hidden");
-        card.refs.body.innerHTML = "";
-        card.sig = null;
-        continue;
-      }
-      card.refs.body.classList.remove("hidden");
-      const sig = signatureFor(strategy, st, card);
-      if (force || sig !== card.sig) {
-        card.refs.body.innerHTML = renderCardBody(strategy, st, card);
-        card.sig = sig;
-      }
-      card.el.classList.toggle("compact", state.compact);
-      card.el.classList.toggle("pinned-hit", Boolean(state.pinned));
+  // Lists keep a stable scroll container and only mount visible rows plus a small buffer.
+  const rowHeight = 76;
+  function buildQueues(v) {
+    const root = v.parts.queue.content;
+    root.innerHTML = Object.entries(states).map(([key,title]) => `<div class="bucket ${key}" data-q="${key}">
+      <div class="bucket-title">${icon(key)}${key==="current"?"本轮拉取 · ":""}${title}<b></b><small></small></div>
+      <div class="queue-scroll" tabindex="0" aria-label="${title}请求"><div class="queue-space"></div></div></div>`).join("");
+    for (const el of $$(".bucket",root)) {
+      const q = {key:el.dataset.q,el,scroller:$(".queue-scroll",el),space:$(".queue-space",el),list:[]};
+      v.queues[q.key] = q;
+      q.scroller.addEventListener("scroll",() => drawRows(v,q),{passive:true});
     }
-    updatePinDrawer();
   }
-
-  function updateCardHeader(strategy, st, card) {
-    const refs = card.refs;
-    const phaseEl = refs.phase;
-    phaseEl.textContent = PHASE_LABEL[st.phase] || st.phase;
-    phaseEl.className = "phase-badge " + phaseClass(st.phase);
-    const ep = st.displayEpoch;
-    const chips = [];
-    if (ep) chips.push(`<span class="chip accent"><span class="dot"></span><b>CP${ep.width}</b></span>`);
-    chips.push(`<span class="chip">epoch <b>${st.epochLabel}</b></span>`);
-    if (ep && ep.transition) chips.push(`<span class="chip accent">CP${ep.previous}→CP${ep.width}</span>`);
-    chips.push(`<span class="chip">队列 <b>${st.waiting.length}</b> 等 / <b>${st.current.length}</b> 本轮 / <b>${st.done.length}</b> 完成</span>`);
-    chips.push(`<span class="chip">活跃 DP <b>${st.activeRanks}/8</b></span>`);
-    if (strategy.transitions) chips.push(`<span class="chip">切换 <b>${strategy.transitions}</b></span>`);
-    refs.headchips.innerHTML = chips.join("");
-    const collapseBtn = card.el.querySelector('[data-act="toggle-card"]');
-    if (collapseBtn) collapseBtn.innerHTML = `<span class="txt">${card.collapsed ? "展开" : "收起"}</span> ${card.collapsed ? "▸" : "▾"}`;
-  }
-
-  function updateCardProgress(strategy, st, card) {
-    const refs = card.refs;
-    const pct = Math.min(100, Math.max(0, st.epochFraction * 100));
-    refs.epochFill.style.width = `${pct}%`;
-    refs.reqFill.style.width = `${Math.min(100, st.doneFraction * 100)}%`;
-    const ep = st.displayEpoch;
-    refs.epochText.innerHTML = `Epoch <b>${st.epochLabel}</b>${ep ? ` · <b>CP${ep.width}</b>` : ""}`;
-    refs.reqText.innerHTML = `请求 <b>${st.doneSet.size}/${state.bundle.trace.totalRequests}</b> · 等待 <b>${st.waiting.length}</b>`;
-  }
-
-  function renderCardBody(strategy, st, card) {
-    const sections = card.sections;
-    const parts = [];
-    parts.push(renderKpis(strategy, st));
-    parts.push(`
-      <section class="panel queue-panel ${sections.queue ? "" : "is-collapsed"}">
-        <div class="panel-head">
-          <div class="panel-title"><span class="kicker">QUEUE</span> 请求队列 <span class="panel-sub">未到达 ${st.future.length} · 等待 ${st.waiting.length} · 本轮 ${st.current.length} · 完成 ${st.done.length}</span></div>
-          <button class="panel-collapse-btn" data-act="toggle-section" data-section="queue" data-key="${esc(strategy.key)}">${sections.queue ? "折叠 ▴" : "展开 ▾"}</button>
-        </div>
-        ${sections.queue ? `<div class="panel-body">${renderQueue(strategy, st, card)}</div>` : ""}
-      </section>`);
-    parts.push(`
-      <section class="panel plan-panel ${sections.plan ? "" : "is-collapsed"}">
-        <div class="panel-head">
-          <div class="panel-title"><span class="kicker">PLAN</span> P 实例 · 本轮拉取 / 分组</div>
-          <button class="panel-collapse-btn" data-act="toggle-section" data-section="plan" data-key="${esc(strategy.key)}">${sections.plan ? "折叠 ▴" : "展开 ▾"}</button>
-        </div>
-        ${sections.plan ? `<div class="panel-body">${renderPlan(strategy, st, card)}</div>` : ""}
-      </section>`);
-    parts.push(`
-      <section class="panel dp-panel ${sections.dp ? "" : "is-collapsed"}">
-        <div class="panel-head">
-          <div class="panel-title"><span class="kicker">DP DATA</span> 每 DP rank / CP lane 计算数据</div>
-          <button class="panel-collapse-btn" data-act="toggle-section" data-section="dp" data-key="${esc(strategy.key)}">${sections.dp ? "折叠 ▴" : "展开 ▾"}</button>
-        </div>
-        ${sections.dp ? `<div class="panel-body">${renderDp(strategy, st, card)}</div>` : ""}
-      </section>`);
-    parts.push(`
-      <section class="panel event-panel">
-        <div class="panel-head">
-          <div class="panel-title"><span class="kicker">EVENT</span> 事件日志 <span class="panel-sub">plan / receipt / drain 原始字段</span></div>
-          <button class="panel-collapse-btn" data-act="toggle-event" data-key="${esc(strategy.key)}">${card.eventOpen ? "收起 ▴" : "展开 ▾"}</button>
-        </div>
-        ${card.eventOpen ? `<div class="event-body">${renderEventLog(strategy, st)}</div>` : ""}
-      </section>`);
-    return parts.join("");
-  }
-
-  function renderKpis(strategy, st) {
-    const s = strategy.summary || {};
-    const k = [];
-    if (s.elapsed_s != null) k.push(`<span class="kpi">elapsed <b>${Number(s.elapsed_s).toFixed(2)}s</b></span>`);
-    if (s.input_tokens_per_s != null) k.push(`<span class="kpi">吞吐 <b>${Math.round(Number(s.input_tokens_per_s)).toLocaleString("en-US")} tok/s</b></span>`);
-    if (s.ttft_ms) k.push(`<span class="kpi">TTFT p50/p95 <b>${Number(s.ttft_ms.p50).toFixed(0)}/${Number(s.ttft_ms.p95).toFixed(0)}ms</b></span>`);
-    const widths = strategy.epochs.reduce((acc, ep) => { acc[ep.width] = (acc[ep.width] || 0) + 1; return acc; }, {});
-    k.push(`<span class="kpi">width 分布 <b>${Object.entries(widths).map(([w, n]) => `CP${w}:${n}`).join(" · ") || "—"}</b></span>`);
-    k.push(`<span class="kpi">切换 <b>${strategy.transitions}</b></span>`);
-    if (strategy.limits) k.push(`<span class="kpi">limit <b>${strategy.limits.tokens} tok / ${strategy.limits.sequences} seq</b></span>`);
-    if (s.window != null) k.push(`<span class="kpi">window <b>${s.window}</b></span>`);
-    if (Array.isArray(s.thresholds)) k.push(`<span class="kpi">thresholds <b>${s.thresholds.join(" / ")}</b></span>`);
-    return `<div class="kpi-row">${k.join("")}</div>`;
-  }
-
-  function requestExtra(strategy, st, req, status, index) {
-    const served = strategy.servedBy.get(req.id);
-    const out = strategy.outputs.get(req.id);
-    const bits = [];
-    if (status === "current" && served) {
-      bits.push(`<span class="tag">E${served.epoch} CP${served.width} G${served.group}</span>`);
-    } else if (status === "done" && served) {
-      bits.push(`<span class="tag">E${served.epoch} CP${served.width} G${served.group}</span>`);
-      if (out) bits.push(`<span class="badge">ttft ${out.ttft_ms.toFixed(1)}ms</span>`);
-    } else if (status === "waiting") {
-      bits.push(`<span class="badge">#${index + 1}</span>`);
-      if (st.windowSize && index < st.windowSize) bits.push(`<span class="window-tag">窗口内</span>`);
-    } else if (status === "future") {
-      bits.push(`<span>arr ${req.arrival_ms}ms</span>`);
-    }
-    if (status === "future" || status === "waiting") bits.push(`<span>arr ${req.arrival_ms}ms</span>`);
-    else bits.push(`<span>arr ${req.arrival_ms}ms</span>`);
-    if (out && status !== "done" && status !== "current") bits.push(`<span class="badge">ttft ${out.ttft_ms.toFixed(1)}ms</span>`);
-    return bits.join("");
-  }
-
-  function renderReqChip(strategy, st, req, status, index) {
-    const pinned = state.pinned === req.id;
-    return `<button class="req-chip ${reqStatusClass(status)} ${pinned ? "pinned" : ""}" data-req="${esc(req.id)}" title="${esc(req.id)} · L${req.length} · arrival ${req.arrival_ms}ms">
-      <span class="req-top"><span class="req-id">${esc(req.id)}</span><span class="req-len">L${req.length}</span></span>
-      <span class="req-meta"><span class="tag">${STATUS_LABEL[status]}</span>${requestExtra(strategy, st, req, status, index)}</span>
+  const isPinned = id => id === pinned ? " selected" : "";
+  const service = srv => srv ? `E${srv.epoch} · CP${srv.width} · G${srv.group} · R${srv.leaderRank}` : "未记录服务";
+  function requestRow(v,req,key,i) {
+    const srv = v.s.servedBy.get(req.id), out = v.outputs.get(req.id);
+    const inWindow = key === "waiting" && i < v.st.windowSize;
+    const wait = key === "waiting" ? `<em>#${i+1}${inWindow ? " 窗口内" : ""}</em>` : "";
+    const id = esc(req.id);
+    return `<button class="request${isPinned(req.id)}" data-req="${id}" style="top:${i*rowHeight}px" aria-pressed="${req.id===pinned}" title="${id} · ${states[key]} · 最终服务 ${service(srv)} · leader R${srv?.leaderRank ?? "—"}">
+      <span><b>${id}</b><strong>${n(req.length)} tok</strong></span>
+      <span><small>到达 ${n(req.arrival_ms)} ms</small>${wait || "<small>"+states[key]+"</small>"}</span>
+      <span class="record" title="全程记录 · 服务 epoch、CP 宽度、分组、leader rank、TTFT"><small>${service(srv)}</small><small>TTFT ${ms(out?.ttft_ms)}</small></span>
     </button>`;
   }
-
-  function renderQueueGroup(title, dotClass, list, status, strategy, st) {
-    if (!list.length) {
-      return `<div class="queue-group ${dotClass}">
-        <div class="queue-group-head"><span class="q-label"><span class="q-dot"></span>${title}</span><span class="q-count">0</span></div>
-      </div>`;
+  function drawRows(v,q,force=false) {
+    const count = q.list.length;
+    const first = Math.max(0, Math.floor(q.scroller.scrollTop / rowHeight)-2);
+    if (!force && q.first===first) return;
+    q.first = first;
+    q.space.innerHTML = count ? q.list.slice(first,first+10).map((req,i) => requestRow(v,req,q.key,i+first)).join("")
+      : `<div class="empty">${icon(q.key)}暂无${states[q.key]}请求</div>`;
+  }
+  function updateQueues(v) {
+    if (!v.queues.current) buildQueues(v);
+    for (const q of Object.values(v.queues)) {
+      if (focused && ["future","done"].includes(q.key)) continue;
+      const list = v.st[q.key];
+      if (q.list === list && q.visibleMode===focused) continue;
+      const before = q.list;
+      q.visibleMode = focused;
+      q.list = list;
+      setText($("b",q.el), list.length);
+      if (q.key==="waiting") setText($("small",q.el), v.st.windowSize ? "窗口 "+v.st.windowSize : "");
+      if (q.key==="current") setText($("small",q.el), v.st.activeEpoch ? "E"+v.st.activeEpoch.epoch : "");
+      q.space.style.height = list.length ? list.length*rowHeight + "px" : "100%";
+      if (q.key==="current" && before[0]!==list[0]) q.scroller.scrollTop = 0;
+      if (pinned && !before.includes(bundle.trace.byId.get(pinned))) {
+        const i = list.indexOf(bundle.trace.byId.get(pinned));
+        if (i>=0) q.scroller.scrollTop = Math.max(0,(i-1)*rowHeight);
+      }
+      if (before.length !== list.length || before[0]!==list[0] || before.at(-1)!==list.at(-1) || q.first==null) {
+        drawRows(v,q,true);
+        if (q.key==="current" && before.length && list.length && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+          q.space.animate([{transform:"translateY(3px)",opacity:.72},{transform:"none",opacity:1}],{duration:140});
+      }
     }
-    const chips = list.map((req, idx) => renderReqChip(strategy, st, req, status, idx)).join("");
-    return `<div class="queue-group ${dotClass}">
-      <div class="queue-group-head">
-        <span class="q-label"><span class="q-dot"></span>${title}</span>
-        <span class="q-count">${list.length} 条${status === "waiting" && st.windowSize ? ` · 窗口 ${st.windowSize}` : ""}</span>
-      </div>
-      <div class="req-list">${chips}</div>
-    </div>`;
+  }
+  const reqLink = id => `<button data-req="${esc(id)}" class="req-link${isPinned(id)}" aria-pressed="${id===pinned}" title="${esc(id)} · ${n(bundle.trace.byId.get(id)?.length)} tok">${esc(id)}</button>`;
+  function planView(ep) {
+    if (!ep) return '<div class="empty">等待第一轮 dispatch</div>';
+    const groups = ep.groups.map((g,i) => {
+      const tokens = g.reduce((a,id) => a + (bundle.trace.byId.get(id)?.length || 0),0);
+      return `<div class="group${g.length?"":" placeholder"}" data-group="${i}">
+        <div><b>G${i}</b><span>${g.length} 请求</span><span>${n(tokens)} tok</span></div>
+        <div>${g.length?g.map(reqLink).join(""):"<small>placeholder · 空组</small>"}</div></div>`;
+    }).join("");
+    return `<div class="facts">
+      <span class="${ep.transition?"change":""}"><b>CP${ep.previous} → CP${ep.width}</b> ${ep.transition?"切换":"保持"}</span>
+      <span>分组 <b>${8/ep.width}</b></span><span>请求 <b>${ep.keys.length}</b></span><span>tokens <b>${n(ep.tokens)}</b></span>
+      <span>dispatch <b>${n(ep.dispatch_ms)} ms</b></span><span>drain <b>${n(ep.drain_ms)} ms</b></span>
+      <span>耗时 <b>${ms(ep.drain_ms-ep.dispatch_ms)}</b></span>
+      </div><div class="groups" style="--cols:${8/ep.width}">${groups}</div>`;
+  }
+  const metrics = ["executed_cp", "width", "rows", "total_q", "mirror_rows", "context_index", "gathers", "ready_ms"];
+  function ranksView(v,ep) {
+    if (!ep) return '<div class="empty">8 个 DP rank 等待首轮计划</div>';
+    const w = ep.width;
+    const columns = Array.from({length:8},(_,rank) => {
+      const r = ep.receipts[rank], group = Math.floor(rank/w), lane = rank%w;
+      const real = !!ep.groups[group]?.length;
+      const ready = r && t >= r.ready_ms;
+      const state = !real ? "placeholder" : !r ? "未记录" : ready ? "已就绪" : "计算中";
+      return {r,group,lane,real,ready,state,rank};
+    });
+    const cells = fn => columns.map(c =>
+      `<td data-group="${c.group}" class="${c.lane===0?"start ":""}${c.real?"":"placeholder"}">${fn(c)}</td>`).join("");
+    const groupHeads = ep.groups.map((ids,i) => `<th colspan="${w}" data-group="${i}" class="group-cell">
+      G${i} <small>· ${ids.length?ids.length+" 请求":"空组"}</small><div>${ids.map(reqLink).join("")}</div></th>`).join("");
+    const rows = metrics.map(k => `<tr class="${["context_index","gathers","ready_ms"].includes(k)?"detail":""}">
+      <th scope="row">${k}</th>${cells(({r}) => n(r?.[k]))}</tr>`).join("");
+    function tokenCell({r,real,ready,lane}) {
+      if (!real) return "空组占位";
+      if (lane>0) return "CP 分片计算<br>无独立输出 token";
+      if (!r) return "未记录";
+      if (!ready) return "等待就绪";
+      if (!r.tokens.length) return "无输出 token";
+      return r.tokens.map(tok => `<div class="token">${reqLink(tok.request_id)}<br><b>tok ${esc(tok.token_id)}</b><br>${esc(tok.finish_reason)} · ${ms(tok.ttft_ms)}</div>`).join("");
+    }
+    return `<div class="matrix-wrap" tabindex="0" aria-label="每个 rank 的回执"><table class="matrix">
+      <thead><tr><th>CP${w} 分组</th>${groupHeads}</tr></thead>
+      <tbody><tr><th scope="row">Rank / Lane</th>${cells(c=>`<b>R${c.rank}</b> · L${c.lane} ${c.lane===0?"<em>Leader</em>":""}`)}</tr>
+      <tr><th scope="row">计算状态</th>${cells(c=>`<span class="compute ${!c.real?"idle":c.ready?"ready":""}">${c.state}</span>`)}</tr>
+      ${rows}<tr class="outputs"><th scope="row">输出 token</th>${cells(tokenCell)}</tr></tbody></table></div>`;
+  }
+  function logsView(v,ep) {
+    if (!ep) return '<div class="empty">暂无事件</div>';
+    const logs = v.logs.get(ep.epoch);
+    return Object.entries(logs).map(([key,arr]) => `<div><b>${key} · ${arr.length}</b>
+      <pre tabindex="0">${esc(JSON.stringify(key==="plan" ? arr[0] : arr,null,2))}</pre></div>`).join("");
+  }
+  function statsView({s}) {
+    const sum = s.summary;
+    const items = [
+      ["总耗时", ms(s.max_ms)],["吞吐量",n(Math.round(sum.input_tokens_per_s))+" tok/s"],
+      ["TTFT p50",ms(sum.ttft_ms?.p50)],["TTFT p95",ms(sum.ttft_ms?.p95)],
+      ["各宽度轮数",Object.entries(s.widthCounts).map(([k,v])=>"CP"+k+" × "+v).join("　")],
+      ["切换次数（plan / summary）",s.transitions + " / " + (sum.transitions ?? "—")],
+      ["Window",sum.window],["Thresholds", Array.isArray(sum.thresholds)?sum.thresholds.join(" / "):"—"],
+      ["Limits", n(s.limits?.tokens)+" tok / "+n(s.limits?.sequences)+" seq"],
+    ];
+    return '<div class="facts">'+items.map(([k,val])=>`<span>${k} <b>${esc(val)}</b></span>`).join("")+'</div>';
+  }
+  function highlight(v) {
+    const g = pinned && v.st.displayEpoch ? v.st.displayEpoch.groups.findIndex(a=>a.includes(pinned)) : -1;
+    $$("[data-group]",v.el).forEach(el => el.classList.toggle("hit",Number(el.dataset.group)===g));
+  }
+  function updateBody(v) {
+    if (!v.open) return;
+    const ep = v.st.displayEpoch;
+    const put = (key,sig,make) => {
+      const part = v.parts[key];
+      if (!v.panels[key] || part.sig===sig) return;
+      const x = $(".matrix-wrap",part.content)?.scrollLeft ?? 0;
+      part.content.innerHTML = make();
+      if (x) $(".matrix-wrap",part.content).scrollLeft = x;
+      part.sig = sig;
+      if (pinned) highlight(v);
+    };
+    if (v.panels.queue) updateQueues(v);
+    put("plan",ep,()=>planView(ep));
+    const ready = ep ? ep.receiptsArr.map(r=>Number(t>=r.ready_ms)).join("") : "";
+    put("dp",(ep?.epoch ?? "-")+"|"+ready,()=>ranksView(v,ep));
+    if (!focused) {
+      put("log",ep,()=>logsView(v,ep));
+      put("stats",true,()=>statsView(v));
+    }
   }
 
-  function renderQueue(strategy, st, card) {
-    return `<div class="queue-groups">
-      ${renderQueueGroup("本轮拉取 / 计算中", "q-current", st.current, "current", strategy, st)}
-      ${renderQueueGroup("等待中 (waiting)", "q-waiting", st.waiting, "waiting", strategy, st)}
-      ${renderQueueGroup("未到达 (future)", "q-future", st.future, "future", strategy, st)}
-      ${renderQueueGroup("已完成 (done)", "q-done", st.done, "done", strategy, st)}
-    </div>`;
-  }
-
-  function renderPlan(strategy, st, card) {
-    const ep = st.displayEpoch;
-    if (!ep) {
-      return `<div class="plan-empty">尚未开始第一轮 forward；队列中的请求等待 P 拉取。</div>`;
+  // Re-evaluate the event model at changes only. Interpolate the two moving indicators between events.
+  function setTime(value,force=false) {
+    if (!bundle || !Number.isFinite(value)) return;
+    const old = t;
+    t = Math.max(0,Math.min(bundle.maxMs,value));
+    const pos = pct(t/bundle.maxMs);
+    slider.value = t;
+    slider.setAttribute("aria-valuetext",sec(t)+" 秒");
+    $id("fill").style.width = pos;
+    $id("clock").textContent = sec(t);
+    $id("cursor").style.left = pos;
+    moveLabels();
+    slider.title = (t/bundle.maxMs*100).toFixed(1) + "% · " + n(t) + " ms";
+    $("#cursor b").textContent = sec(t)+"s";
+    $id("prev").disabled = t===0;
+    $id("next").disabled = t===bundle.maxMs;
+    let refreshPin = false;
+    for (const v of views) {
+      if (force || !v.st || t<old || t>=v.nextChange) {
+        v.st = M.stateAt(v.s,bundle.trace,t);
+        const ep = v.st.activeEpoch;
+        v.nextChange = Math.min(
+          v.st.future[0]?.arrival_ms ?? Infinity,
+          v.s.epochs[(v.st.latestStarted?.epochIndex ?? -1)+1]?.dispatch_ms ?? Infinity,
+          ep?.drain_ms ?? Infinity, ...(ep?.receiptsArr || []).map(r=>r.ready_ms>t?r.ready_ms:Infinity)
+        );
+        updateSummary(v);
+        updateBody(v);
+        refreshPin = true;
+      } else if (v.st.activeEpoch) {
+        const ep = v.st.activeEpoch;
+        v.refs.epFill.style.width = pct((ep.epochIndex + (t-ep.dispatch_ms)/(ep.drain_ms-ep.dispatch_ms))/v.s.totalEpochs);
+      }
+      updateLane(v);
     }
-    const isActive = st.phase === "active" && st.activeEpoch === ep;
-    const width = ep.width;
-    const groupCount = Math.max(0, 8 / width);
-    const groups = Array.from({ length: groupCount }, (_, i) => ep.groups[i] || []);
-    const transition = ep.previous !== ep.width;
-    const meta = [
-      `<span class="plan-badge ${isActive ? "active" : ""}">E${ep.epoch} ${isActive ? "本轮计算中" : "已完成/上一轮"}</span>`,
-      `<span class="plan-badge ${transition ? "transition" : ""}">CP${ep.previous} → <b>CP${ep.width}</b></span>`,
-      `<span class="plan-badge">groups <b>${groups.length}</b></span>`,
-      `<span class="plan-badge">请求 <b>${ep.keys.length}</b> · tokens <b>${fmtInt(ep.tokens)}</b></span>`,
-      `<span class="plan-badge">dispatch <b>${fmtMs(ep.dispatch_ms)}</b> · drain <b>${fmtMs(ep.drain_ms)}</b></span>`,
-    ].join("");
-    const groupHtml = groups.map((group, g) => {
-      const tokens = group.reduce((s, id) => s + ((state.bundle.trace.byId.get(id) || {}).length || 0), 0);
-      const empty = group.length === 0;
-      const chips = empty
-        ? `<span class="placeholder-label">placeholder · 空组占位</span>`
-        : group.map((id) => {
-            const req = state.bundle.trace.byId.get(id);
-            return `<button class="mini-req ${state.pinned === id ? "pinned" : ""}" data-req="${esc(id)}" title="L${req ? req.length : "?"}">${esc(id)}</button>`;
-          }).join("");
-      return `<div class="group-box ${empty ? "empty" : "active"}">
-        <div class="group-box-head"><span><b>G${g}</b> · ${group.length} req</span><span>${empty ? "empty" : `${fmtInt(tokens)} tok`}</span></div>
-        <div class="group-box-body">${chips}</div>
+    if (pinned && refreshPin) renderPin();
+  }
+  function pause() {
+    playing = false;
+    cancelAnimationFrame(frame);
+    const btn = $id("play");
+    btn.innerHTML = icon("play");
+    btn.setAttribute("aria-label","播放");
+  }
+  function animate(ts) {
+    if (!playing) return;
+    const diff = Math.max(0,ts-last);
+    last = ts;
+    setTime(t+diff*speed);
+    if (t>=bundle.maxMs) pause();
+    else frame = requestAnimationFrame(animate);
+  }
+  function togglePlay() {
+    if (!bundle) return;
+    if (playing) return pause();
+    if (t>=bundle.maxMs) setTime(0);
+    playing = true;
+    last = performance.now();
+    $id("play").innerHTML=icon("pause");
+    $id("play").setAttribute("aria-label","暂停");
+    frame = requestAnimationFrame(animate);
+  }
+  function jump(time) { if (playing) pause(); setTime(time); }
+  function step(dir) {
+    if (!bundle) return;
+    const target = dir>0 ? steps.find(x=>x>t) : [...steps].reverse().find(x=>x<t);
+    jump(target ?? (dir>0 ? bundle.maxMs : 0));
+  }
+  function renderPin() {
+    const req = bundle.trace.byId.get(pinned);
+    drawer.hidden = !req;
+    document.body.classList.toggle("pinned",!!req);
+    if (!req) { lastPinSignature = null; return; }
+    const rows = views.map(({s,st,outputs}) => {
+      const state = st.doneSet.has(pinned) ? "done" : st.activeKeys.has(pinned) ? "current" : req.arrival_ms <= t ? "waiting" : "future";
+      const idx = state==="waiting" ? st.waiting.indexOf(req) : -1;
+      const position = idx<0 ? "" : " #"+(idx+1)+(idx<st.windowSize ? " · 窗口内":"");
+      const srv = s.servedBy.get(pinned), out = outputs.get(pinned);
+      const stamp = out && t>=out.ready ? "已输出" : "最终记录";
+      return `<div class="pin-col" data-s="${s.key}">
+        <div><strong>${labelOf(s)}</strong><span class="${state}">${states[state]}${position}</span></div>
+        <div class="served">${service(srv)?.replace("· R","· Leader R")}</div>
+        <div class="final">${out ? stamp+" · tok "+esc(out.token_id)+" · "+esc(out.finish_reason) : "未记录输出"}</div>
+        <div>TTFT <b>${ms(out?.ttft_ms)}</b></div>
       </div>`;
     }).join("");
-    return `<div class="plan-meta">${meta}</div><div class="group-grid">${groupHtml}</div>`;
+    if (rows===lastPinSignature && $id("pinnedId").textContent===pinned) return;
+    lastPinSignature = rows;
+    $id("pinnedId").textContent = pinned;
+    $id("pinnedInfo").textContent = n(req.length)+" tokens　·　到达 "+n(req.arrival_ms)+" ms";
+    $id("compare").innerHTML = rows;
   }
-
-  function renderDp(strategy, st, card) {
-    const ep = st.displayEpoch;
-    if (!ep) {
-      return `<div class="plan-empty">尚未开始 forward；8 个 DP rank 等待第一批请求。</div>`;
-    }
-    const width = ep.width;
-    const groupCount = Math.max(0, 8 / width);
-    const groups = Array.from({ length: groupCount }, (_, i) => ep.groups[i] || []);
-    const boxes = [];
-    for (let g = 0; g < groupCount; g++) {
-      const groupReqs = groups[g];
-      const real = groupReqs.length > 0;
-      const leader = g * width;
-      const reqChips = real
-        ? groupReqs.map((id) => {
-            const req = state.bundle.trace.byId.get(id);
-            return `<button class="mini-req ${state.pinned === id ? "pinned" : ""}" data-req="${esc(id)}">${esc(id)} <span style="color:var(--muted)">L${req ? req.length : "?"}</span></button>`;
-          }).join("")
-        : `<span class="empty-tag">placeholder 空组</span>`;
-      const cells = [];
-      for (let lane = 0; lane < width; lane++) {
-        const rank = g * width + lane;
-        const receipt = ep.receipts[rank] || null;
-        const ready = receipt ? (st.phase !== "active" || state.t >= receipt.ready_ms - 1e-6) : false;
-        const computing = real && receipt && !ready && st.phase === "active";
-        const cellClass = [
-          "rank-cell",
-          real ? "real" : "placeholder",
-          computing ? "computing" : "",
-          (state.pinned && groupReqs.includes(state.pinned)) ? "pinned-hit" : "",
-        ].join(" ");
-        const statusText = !real ? "placeholder" : computing ? "计算中" : "真实计算";
-        const statusCls = !real ? "placeholder" : computing ? "computing" : "real";
-        const metricGrid = receipt
-          ? `<div class="rank-grid">
-              <span>executed_cp <b>${receipt.executed_cp == null ? "—" : receipt.executed_cp}</b></span>
-              <span>width <b>${receipt.width}</b></span>
-              <span>rows <b>${receipt.rows}</b></span>
-              <span>total_q <b>${fmtInt(receipt.total_q)}</b></span>
-              <span>mirror_rows <b>${fmtInt(receipt.mirror_rows)}</b></span>
-              <span class="extra">context_index <b>${receipt.context_index == null ? "—" : receipt.context_index}</b></span>
-              <span class="extra">gathers <b>${receipt.gathers}</b></span>
-              <span class="extra">ready <b>${fmtMs(receipt.ready_ms)}</b></span>
-            </div>`
-          : `<div class="rank-empty">等待 receipt…</div>`;
-        let tokenHtml = "";
-        if (!real) {
-          tokenHtml = `<div class="token-note">placeholder：空组占位，仍参与 EP 集合通信</div>`;
-        } else if (receipt && receipt.tokens.length) {
-          if (ready) {
-            const shown = receipt.tokens.slice(0, 4).map((tok) => {
-              const cls = state.pinned === tok.request_id ? " pinned" : "";
-              return `<div class="token-row${cls}">${esc(tok.request_id)} → tok ${tok.token_id} · ${esc(tok.finish_reason)} · ttft ${tok.ttft_ms.toFixed(1)}ms</div>`;
-            }).join("");
-            const more = receipt.tokens.length > 4 ? `<div class="token-note">+${receipt.tokens.length - 4} more</div>` : "";
-            tokenHtml = `<div class="rank-tokens">${shown}${more}</div>`;
-          } else {
-            tokenHtml = `<div class="token-note">输出 token 计算中…</div>`;
-          }
-        } else if (real && lane > 0) {
-          tokenHtml = `<div class="token-note">CP 分片计算 · 无独立输出 token</div>`;
-        } else if (real && lane === 0) {
-          tokenHtml = `<div class="token-note">leader/lane0 · 暂无输出 token</div>`;
+  function pin(id, source) {
+    if (!bundle) return;
+    pinned = id===pinned ? null : id;
+    if (pinned) pause();
+    closePopups();
+    tip.hidden = true;
+    for (const v of views) {
+      for (const q of Object.values(v.queues)) {
+        const index = pinned ? q.list.indexOf(bundle.trace.byId.get(pinned)) : -1;
+        if (index>=0 && !(source && q.el.contains(source))) {
+          q.scroller.scrollTop = Math.max(0,(index-1)*rowHeight);
+          drawRows(v,q,true);
         }
-        cells.push(`<div class="${cellClass}">
-          <div class="rank-head">
-            <span><span class="rank-id">R${rank}</span> <span class="rank-lane">lane ${lane}${lane === 0 ? " · leader" : ""}</span></span>
-            <span class="rank-status ${statusCls}">${statusText}</span>
-          </div>
-          ${metricGrid}
-          ${tokenHtml}
-        </div>`);
       }
-      boxes.push(`<div class="dp-group">
-        <div class="dp-group-head"><span><b>Group G${g}</b> · CP${width} · leader R${leader}</span><span>${real ? `${groupReqs.length} 条请求` : "空组"}</span></div>
-        <div class="group-box-body">${reqChips}</div>
-        <div class="dp-ranks">${cells.join("")}</div>
-      </div>`);
+      highlight(v);
     }
-    return `<div class="dp-groups">${boxes.join("")}</div>`;
-  }
-
-  function renderEventLog(strategy, st) {
-    const ep = st.displayEpoch;
-    if (!ep) return `<div class="plan-empty">暂无事件</div>`;
-    const planObj = {
-      epoch: ep.epoch, previous: ep.previous, width: ep.width, groups: ep.groups,
-      dispatch_ms: Math.round(ep.dispatch_ms * 1000) / 1000, drain_ms: Math.round(ep.drain_ms * 1000) / 1000,
-    };
-    const receiptsObj = ep.receiptsArr.map((r) => ({
-      rank: r.rank, lane: r.lane, executed_cp: r.executed_cp, rows: r.rows,
-      total_q: r.total_q, mirror_rows: r.mirror_rows, context_index: r.context_index,
-      gathers: r.gathers, tokens: r.tokens, ready_ms: Math.round(r.ready_ms * 1000) / 1000,
-    }));
-    return `<div class="event-block"><h4>plan · E${ep.epoch}</h4><pre>${esc(JSON.stringify(planObj, null, 2))}</pre></div>
-      <div class="event-block"><h4>receipts · E${ep.epoch} (${ep.receiptsArr.length} ranks)</h4><pre>${esc(JSON.stringify(receiptsObj, null, 2))}</pre></div>`;
-  }
-
-  /* ── pin drawer ────────────────────────────────────────── */
-  function updatePinDrawer() {
-    const drawer = state.els.pinDrawer;
-    if (!state.pinned || !state.bundle) {
-      drawer.classList.add("hidden");
-      return;
-    }
-    const b = state.bundle;
-    const req = b.trace.byId.get(state.pinned);
-    if (!req) {
-      drawer.classList.add("hidden");
-      return;
-    }
-    drawer.classList.remove("hidden");
-    state.els.pinId.textContent = req.id;
-    state.els.pinMeta.innerHTML = `<span class="chip">长度 <b>${req.length}</b> tokens</span><span class="chip">arrival <b>${req.arrival_ms}ms</b></span><span class="chip">全局 t <b>${fmtSec(state.t)}s</b></span>`;
-    const rows = b.strategies.map((strategy) => {
-      const st = M.stateAt(strategy, b.trace, state.t);
-      const served = strategy.servedBy.get(req.id);
-      const out = strategy.outputs.get(req.id);
-      let status = "future";
-      if (st.doneSet.has(req.id)) status = "done";
-      else if (st.activeKeys.has(req.id)) status = "current";
-      else if (req.arrival_ms <= state.t + 1e-9) status = "waiting";
-      const bits = [];
-      bits.push(`<b>${STATUS_LABEL[status]}</b>`);
-      if (served) bits.push(`E${served.epoch} · CP${served.width} · G${served.group} · leader R${served.leaderRank}`);
-      if (out) bits.push(`tok ${out.token_id} · ${esc(out.finish_reason)} · ttft ${out.ttft_ms.toFixed(1)}ms`);
-      if (status === "waiting") {
-        const pos = st.waiting.findIndex((r) => r.id === req.id);
-        if (pos >= 0) bits.push(`队列位置 #${pos + 1}${st.windowSize && pos < st.windowSize ? " (窗口内)" : ""}`);
-      }
-      if (status === "future") bits.push(`arrival ${req.arrival_ms}ms 尚未到达`);
-      return `<div class="pin-row" style="--swatch:${strategy.color}">
-        <div class="pin-strategy"><span class="pin-swatch"></span>${esc(strategy.name)}</div>
-        <div class="pin-state">${bits.join("<br>")}</div>
-      </div>`;
+    $$("[data-req]",board).forEach(btn => {
+      btn.classList.toggle("selected",btn.dataset.req===pinned);
+      btn.setAttribute("aria-pressed",btn.dataset.req===pinned);
     });
-    state.els.pinGrid.innerHTML = rows.join("");
+    renderPin();
   }
+  function updateModes() {
+    document.body.classList.toggle("key-mode",focused);
+    for (const btn of $$("[data-mode]")) {
+      const mode=btn.dataset.mode;
+      const active=mode==="key" ? focused : !focused && views.every(v=>mode==="none" ? !v.open : v.open && v.panels.queue && v.panels.plan && v.panels.dp);
+      btn.setAttribute("aria-pressed",active);
+    }
+  }
+  function mode(key) {
+    if (!views) return;
+    const exit = key==="key" && focused;
+    if (key==="key" && !focused) restoreViews = views.map(v=>({open:v.open,panels:{...v.panels}}));
+    focused = key==="key" && !exit;
+    views.forEach((v,i) => {
+      if (exit) Object.assign(v,restoreViews[i]);
+      else {
+        v.open = key!=="none";
+        if (v.open) Object.assign(v.panels,{queue:true,plan:true,dp:true,log:false,stats:false});
+      }
+      visibility(v);
+    });
+    updateModes();
+    setTime(t,true);
+  }
+  const viewFor = el => views.find(v => v.s.key===el.closest("[data-s]")?.dataset.s);
+  board.addEventListener("click",e=>{
+    const req = e.target.closest("[data-req]");
+    if (req) return pin(req.dataset.req,req);
+    const article = e.target.closest("article");
+    if (!article) return;
+    const v = viewFor(article), tick=e.target.closest(".tick");
+    if (tick) return jump(v.s.epochs[+tick.dataset.ix].dispatch_ms);
+    if (e.target.closest(".summary")) v.open=!v.open;
+    else if (e.target.closest(".panel-toggle")) {
+      const key = e.target.closest(".panel").dataset.panel;
+      v.panels[key] = !v.panels[key];
+    } else return;
+    visibility(v);
+    updateModes();
+    if (v.open) setTime(t,true);
+  });
+  for (const btn of $$("[data-mode]")) btn.onclick=()=>mode(btn.dataset.mode);
+  $id("play").onclick=togglePlay;
+  $id("prev").onclick=()=>step(-1);
+  $id("next").onclick=()=>step(1);
+  $id("reset").onclick=()=>jump(0);
+  $id("toTop").onclick=()=>window.scrollTo({top:0,behavior:"instant"});
+  $id("close").onclick=()=>pin(null);
+  slider.onpointerdown=pause;
+  slider.oninput=()=>jump(Number(slider.value));
+  $id("speeds").onclick=e=>{
+    const btn=e.target.closest("[data-speed]");
+    if (!btn) return;
+    speed = Number(btn.dataset.speed);
+    $$("[data-speed]").forEach(el=>el.setAttribute("aria-pressed",el===btn));
+  };
 
-  window.addEventListener("DOMContentLoaded", init);
+  // Distinguish a click on an epoch from dragging the playhead across the plot.
+  let drag = null;
+  function seekAt(x) {
+    const rect = $("#ruler").getBoundingClientRect();
+    jump(bundle.maxMs * (x-rect.left)/rect.width);
+  }
+  chart.addEventListener("pointerdown",e=>{
+    if (e.button!==0 || !e.target.closest(".lane,#ruler")) return;
+    pause();
+    drag = {start:e.clientX, moved:false, bar:e.target.closest(".epoch"),id:e.pointerId};
+    chart.setPointerCapture(e.pointerId);
+  });
+  chart.addEventListener("pointermove",e=>{
+    if (!drag || drag.id!==e.pointerId) return;
+    if (Math.abs(e.clientX-drag.start)>3) drag.moved=true;
+    if (drag.moved) { tip.hidden=true; seekAt(e.clientX); }
+  });
+  chart.addEventListener("pointerup",e=>{
+    if (!drag || drag.id!==e.pointerId) return;
+    if (!drag.moved && drag.bar) jump(viewFor(drag.bar).s.epochs[+drag.bar.dataset.ix].dispatch_ms);
+    else seekAt(e.clientX);
+    drag=null;
+  });
+  chart.onlostpointercapture=()=>drag=null;
+  chart.addEventListener("click",e=>{
+    const label=e.target.closest(".axis-label"), bar=e.target.closest(".epoch");
+    if (label) {
+      const v=viewFor(label);
+      v.open=true;
+      visibility(v);
+      updateModes();
+      setTime(t,true);
+      v.el.scrollIntoView({block:"start"});
+    } else if (bar && e.detail===0) jump(viewFor(bar).s.epochs[+bar.dataset.ix].dispatch_ms);
+  });
+  document.addEventListener("pointerover",e=>{
+    const el=e.target.closest(".epoch,.tick");
+    if (!el || drag || e.pointerType==="touch") {tip.hidden=true;return;}
+    const v=viewFor(el), ep=v.s.epochs[+el.dataset.ix];
+    const rect=el.getBoundingClientRect();
+    tip.innerHTML=`<b>${labelOf(v.s)}　E${ep.epoch}　${ep.transition?"CP"+ep.previous+" → ":""}CP${ep.width}</b>
+      <div>${n(ep.dispatch_ms)} – ${n(ep.drain_ms)} ms</div><div>${ep.keys.length} 请求 · ${n(ep.tokens)} tokens</div>`;
+    tip.hidden=false;
+    tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,rect.left+rect.width/2-tip.offsetWidth/2))+"px";
+    tip.style.top=(rect.top>tip.offsetHeight+10 ? rect.top-tip.offsetHeight-8 : rect.bottom+8)+"px";
+  });
+  document.addEventListener("pointerout",e=>{if (e.target.closest(".epoch,.tick")) tip.hidden=true;});
+  window.addEventListener("scroll",()=>tip.hidden=true,true);
+  function closePopups() {
+    $$(".popover").forEach(el=>el.hidden=true);
+    $$(".popup-host button[aria-expanded]").forEach(el=>el.setAttribute("aria-expanded","false"));
+  }
+  for (const id of ["keys","dataset"]) {
+    const btn=$id(id), menu=$id(btn.getAttribute("aria-controls"));
+    btn.onclick=()=>{
+      const open=menu.hidden;
+      closePopups();
+      menu.hidden=!open;
+      btn.setAttribute("aria-expanded",open);
+    };
+  }
+  document.addEventListener("pointerdown",e=>{
+    if (!e.target.closest(".popup-host")) closePopups();
+  });
+  function findRequests() {
+    if (!bundle) return;
+    closePopups();
+    const query=search.value.trim().toLowerCase();
+    const found=bundle.trace.sorted.filter(r=>r.id.toLowerCase().includes(query)).slice(0,40);
+    results.innerHTML=found.map(req=>`<button data-req="${esc(req.id)}"><b>${esc(req.id)}</b><span>${n(req.length)} tok</span></button>`).join("") || "<span>没有匹配的请求</span>";
+    results.hidden=false;
+    results.scrollTop=0;
+  }
+  search.onfocus=search.oninput=findRequests;
+  search.onclick=()=>{ if(results.hidden) findRequests(); };
+  results.onclick=e=>{
+    const btn=e.target.closest("button");
+    if (btn) {pin(btn.dataset.req);search.value="";}
+  };
+  document.addEventListener("keydown",e=>{
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key==="Escape") {
+      if ($(".popover:not([hidden])")) {closePopups();search.blur();}
+      else if (!notice.hidden) notice.hidden=true;
+      else if (pinned) pin(null);
+      return;
+    }
+    if (e.target===search || results.contains(e.target)) {
+      const buttons=$$("button",results);
+      if (e.key==="Enter" && e.target===search) {buttons[0]?.click();search.blur();}
+      if (["ArrowDown","ArrowUp"].includes(e.key)) {
+        e.preventDefault();
+        const index = buttons.indexOf(e.target)+(e.key==="ArrowDown"?1:-1);
+        (index<0 ? search : buttons[index])?.focus();
+      }
+      return;
+    }
+    if (e.key==="/") {e.preventDefault();search.focus();return;}
+    if (e.code==="Space") {e.preventDefault();if (!e.repeat) togglePlay();}
+    if (e.key==="ArrowLeft" || e.key==="ArrowRight") {e.preventDefault();step(e.key==="ArrowLeft"?-1:1);}
+    if (e.target===slider && (e.key==="Home" || e.key==="End")) {e.preventDefault();jump(e.key==="Home"?0:bundle.maxMs);}
+  });
+
+  async function readFiles(files) {
+    if (!files.length) return;
+    pause();
+    const thisLoad=++loadId;
+    try {
+      if (files.length!==6) throw new Error("已选择 "+files.length+" 个文件，请同时选择 1 份 trace 和 5 份 run，共 6 个 JSONL 文件");
+      tell("正在读取本地数据…");
+      const entries=await Promise.all(files.map(async f=>({name:f.name,text:await f.text()})));
+      if (thisLoad!==loadId) return;
+      const raw=window.ReplayImport.parse(entries);
+      load(raw,true);
+      tell("已载入本地 JSONL，5 个策略的 summary.digest 一致");
+    } catch (err) { if (thisLoad===loadId) tell("载入失败 · "+err.message,true); }
+  }
+  $id("upload").onclick=()=>$id("files").click();
+  $id("files").onchange=e=>{readFiles([...e.target.files]);e.target.value="";};
+  $id("restore").onclick=()=>{
+    loadId++;
+    if (window.REPLAY_DEFAULT_RAW) {load(window.REPLAY_DEFAULT_RAW,false);tell("已恢复默认 v2 数据");}
+    else tell("未找到 data_v2.js",true);
+  };
+  $("button",notice).onclick=()=>notice.hidden=true;
+  let depth=0;
+  window.addEventListener("dragenter",e=>{
+    if (e.dataTransfer.types.includes("Files")) {depth++;$id("drop").hidden=false;}
+  });
+  window.addEventListener("dragover",e=>{if (e.dataTransfer.types.includes("Files")) e.preventDefault();});
+  window.addEventListener("dragleave",()=>{if (--depth<=0) {depth=0;$id("drop").hidden=true;}});
+  window.addEventListener("drop",e=>{
+    e.preventDefault();depth=0;$id("drop").hidden=true;
+    readFiles([...e.dataTransfer.files]);
+  });
+  document.addEventListener("visibilitychange",()=>{if (document.hidden) pause();});
+  if (window.REPLAY_DEFAULT_RAW) load(window.REPLAY_DEFAULT_RAW,false);
+  else tell("缺少 data_v2.js，请载入本地 JSONL",true);
 })();
